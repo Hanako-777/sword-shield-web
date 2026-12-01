@@ -297,7 +297,7 @@ onBeforeUnmount(() => {
 .scene:not(.lens) .actions a { pointer-events: auto; }
 .learn { border-radius: 100px; }
 .pill { font-size: 18px; font-weight: 500; line-height: 26px; padding: 10px 16px; border: 2px solid transparent; border-radius: 100px;
-  color: white; background: #151515; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  color: white; background: #151515;
   box-shadow: 0 3px 3px #00000008,0 8px 7px #0000000a,0 17px 14px #0000000d,0 35px 29px #0000000f,0 96px 80px #00000012;
   transition: background-color .3s cubic-bezier(.4,0,.2,1), border-color .3s cubic-bezier(.4,0,.2,1), color .3s cubic-bezier(.4,0,.2,1), box-shadow .3s cubic-bezier(.4,0,.2,1);
   animation: rise .7s cubic-bezier(.33,1,.68,1) 1.1s both; }
