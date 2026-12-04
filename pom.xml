@@ -9,12 +9,11 @@
     <module>sword-shield-common</module>
     <module>sword-shield-api</module>
     <module>sword-shield-gateway</module>
-    <module>sword-shield-user</module>
+    <module>sword-shield-identity</module>
     <module>sword-shield-activity</module>
     <module>sword-shield-content</module>
     <module>sword-shield-interaction</module>
     <module>sword-shield-file</module>
-    <module>sword-shield-admin</module>
     <module>sword-shield-ai</module>
     <module>sword-shield-payment</module>
   </modules>

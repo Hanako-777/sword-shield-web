@@ -15,7 +15,6 @@ gateway:
       - /api/*/v3/api-docs/**
       - /api/user/login
       - /api/user/register
-      - /api/admin/auth/login
       - /api/activity/list**
       - /api/activity/detail**
       - /api/activity/statistics**
@@ -25,9 +24,6 @@ gateway:
       - /api/content/exhibitor**
       - /api/content/achievements**
       - /api/content/achievement**
-      - /api/content/material**
-      - /api/content/media**
-      - /api/content/media/**
       - /api/content/poster**
       - /api/file/presigned**
       - /api/interaction/comments**
@@ -53,8 +49,8 @@ spring:
     gateway:
       default-filters: []
       routes:
-        - id: user
-          uri: lb://sword-shield-user
+        - id: identity
+          uri: lb://sword-shield-identity
           predicates:
             - Path=/api/user/**
         - id: activity
@@ -65,6 +61,13 @@ spring:
           uri: lb://sword-shield-content
           predicates:
             - Path=/api/content/**
+        - id: admin-file-upload
+          uri: lb://sword-shield-file
+          predicates:
+            - Path=/api/admin/file/upload
+            - Method=POST
+          filters:
+            - SetPath=/api/file/upload
         - id: file
           uri: lb://sword-shield-file
           predicates:
@@ -73,10 +76,20 @@ spring:
           uri: lb://sword-shield-interaction
           predicates:
             - Path=/api/interaction/**
-        - id: admin
-          uri: lb://sword-shield-admin
+        - id: admin-auth
+          uri: lb://sword-shield-identity
           predicates:
-            - Path=/api/admin/**
+            - Path=/api/admin/auth/**
+        - id: admin-activities
+          uri: lb://sword-shield-activity
+          predicates:
+            - Path=/api/admin/activities/**
+          filters:
+            - RewritePath=/api/admin/activities(?<segment>/?.*), /api/activity/admin/activities${segment}
+        - id: admin-logs
+          uri: lb://sword-shield-payment
+          predicates:
+            - Path=/api/admin/logs/**
         - id: ai
           uri: lb://sword-shield-ai
           predicates:
@@ -99,8 +112,6 @@ springdoc:
         url: /api/file/v3/api-docs
       - name: interaction
         url: /api/interaction/v3/api-docs
-      - name: admin
-        url: /api/admin/v3/api-docs
       - name: ai
         url: /api/ai/v3/api-docs
       - name: payment

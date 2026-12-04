@@ -1,0 +1,174 @@
+package com.swordshield.gateway;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.swordshield.common.JwtUtil;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "spring.cloud.nacos.discovery.enabled=false",
+        "spring.cloud.nacos.config.enabled=false",
+        "spring.cloud.sentinel.enabled=false",
+        "management.tracing.enabled=false"
+})
+class AdminSecurityRoutingTest {
+    private static final AtomicInteger FILE_REQUESTS = new AtomicInteger();
+    private static HttpServer upstream;
+
+    @LocalServerPort
+    private int port;
+
+    private final HttpClient client = HttpClient.newHttpClient();
+
+    /** 用本地上游检查网关真实的安全链、服务发现与转发请求。 */
+    @DynamicPropertySource
+    static void registerUpstream(DynamicPropertyRegistry registry) throws IOException {
+        upstream = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        upstream.createContext("/internal/admin/session/validate", AdminSecurityRoutingTest::validateSession);
+        upstream.createContext("/api/admin/auth", AdminSecurityRoutingTest::adminAuth);
+        upstream.createContext("/api/content", exchange -> reply(exchange, 200, "{\"content\":true}"));
+        upstream.createContext("/api/file/upload", AdminSecurityRoutingTest::uploadedFile);
+        upstream.start();
+
+        String upstreamUri = "http://127.0.0.1:" + upstream.getAddress().getPort();
+        for (String service : new String[]{"identity", "content", "file"}) {
+            registry.add("spring.cloud.discovery.client.simple.instances.sword-shield-" + service + "[0].uri",
+                    () -> upstreamUri);
+        }
+    }
+
+    @AfterAll
+    static void stopUpstream() {
+        upstream.stop(0);
+    }
+
+    @Test
+    void adminAuthEndpointsReceiveSessionCookieWithoutForwardAuth() throws Exception {
+        // 1. 旧会话也能到达 Identity 的登录、查询和退出端点。
+        for (String action : new String[]{"login", "me", "logout"}) {
+            var response = send(action.equals("me") ? "GET" : "POST", "/api/admin/auth/" + action,
+                    "Cookie", "admin_session=stale", "Authorization", "Bearer stale", "X-Admin-Id", "external");
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(response.body()).isEqualTo("{\"auth\":\"" + action + "\"}");
+        }
+    }
+
+    @Test
+    void adminWriteRequiresSessionAndCsrfBeforeForwardingOneUpload() throws Exception {
+        String upload = "/api/admin/file/upload";
+        // 1. 缺少会话、会话失效、证明错误和 Identity 不可用时，业务服务均收不到上传。
+        int uploadsBefore = FILE_REQUESTS.get();
+        assertThat(send("POST", upload, "Authorization", "Bearer " + JwtUtil.generateToken("21")).statusCode())
+                .isEqualTo(401);
+        assertThat(send("POST", upload, "Cookie", "admin_session=stale").statusCode()).isEqualTo(401);
+        assertThat(send("POST", upload, "Cookie", "admin_session=valid").statusCode()).isEqualTo(403);
+        assertThat(send("POST", upload, "Cookie", "admin_session=offline").statusCode()).isEqualTo(503);
+        assertThat(FILE_REQUESTS.get()).isEqualTo(uploadsBefore);
+
+        // 2. 通过校验后沿用文件服务原路由，身份来自 Identity，认证凭证留在网关。
+        var response = send("POST", upload, "Cookie", "admin_session=valid", "X-CSRF-Token", "proof",
+                "Origin", "http://localhost:5173", "Authorization", "Bearer stale", "X-Admin-Id", "external",
+                "X-Admin-Roles", "external", "X-User-Id", "external");
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).isEqualTo("{\"upload\":\"admin_42/42/ADMIN/42\"}");
+        assertThat(FILE_REQUESTS.get()).isEqualTo(uploadsBefore + 1);
+    }
+
+    @Test
+    void portalReadsAndUploadsKeepTheirOriginalAuthenticationRules() throws Exception {
+        // 1. 公开读取照常开放，资料和媒体的写操作属于后台链。
+        assertThat(send("GET", "/api/content/materials").statusCode()).isEqualTo(200);
+        assertThat(send("GET", "/api/content/media/item").statusCode()).isEqualTo(200);
+        String userToken = "Bearer " + JwtUtil.generateToken("21");
+        assertThat(send("POST", "/api/content/material", "Authorization", userToken).statusCode()).isEqualTo(401);
+        assertThat(send("DELETE", "/api/content/media/1", "Authorization", userToken).statusCode()).isEqualTo(401);
+        assertThat(send("GET", "/internal/admin/session/validate", "Authorization", userToken).statusCode())
+                .isEqualTo(403);
+
+        // 2. 前台 JWT 保留普通用户身份，旧后台 JWT 不再能进入前台上传。
+        assertThat(send("POST", "/api/file/upload",
+                "Authorization", "Bearer " + JwtUtil.generateToken("admin_42")).statusCode()).isEqualTo(401);
+        var response = send("POST", "/api/file/upload", "Authorization", userToken, "Cookie", "admin_session=valid",
+                "X-Admin-Id", "external", "X-Admin-Roles", "external");
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).isEqualTo("{\"upload\":\"21/null/null/21\"}");
+    }
+
+    /** 发出真实 HTTP 请求，验证安全链和 Gateway 路由同时生效。 */
+    private HttpResponse<String> send(String method, String path, String... headers) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .method(method, HttpRequest.BodyPublishers.noBody());
+        if (headers.length > 0) {
+            request.headers(headers);
+        }
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    /** 模拟 Identity 的线上状态与旧版业务码模式，记录网关传来的原始方法。 */
+    private static void validateSession(HttpExchange exchange) throws IOException {
+        var headers = exchange.getRequestHeaders();
+        if (!exchange.getRequestMethod().equals("POST") || !"POST".equals(headers.getFirst("X-Original-Method"))) {
+            reply(exchange, 400, "{\"code\":400}");
+        } else if ("admin_session=offline".equals(headers.getFirst("Cookie"))) {
+            reply(exchange, 503, "{\"code\":503}");
+        } else if (!"admin_session=valid".equals(headers.getFirst("Cookie"))) {
+            reply(exchange, 401, "{\"code\":401}");
+        } else if (!"proof".equals(headers.getFirst("X-CSRF-Token"))
+                || !"http://localhost:5173".equals(headers.getFirst("Origin"))) {
+            reply(exchange, 200, "{\"code\":403}");
+        } else {
+            reply(exchange, 200, "{\"code\":0,\"data\":{\"adminId\":42,\"roles\":[\"ADMIN\"]}}");
+        }
+    }
+
+    /** 登录、会话查询及退出应保留 Cookie，并清理外部身份头和旧 Bearer。 */
+    private static void adminAuth(HttpExchange exchange) throws IOException {
+        var headers = exchange.getRequestHeaders();
+        if (!"admin_session=stale".equals(headers.getFirst("Cookie")) || headers.containsKey("X-Admin-Id")
+                || headers.containsKey("Authorization")) {
+            reply(exchange, 400, "{}");
+            return;
+        }
+        String path = exchange.getRequestURI().getPath();
+        reply(exchange, 200, "{\"auth\":\"" + path.substring(path.lastIndexOf('/') + 1) + "\"}");
+    }
+
+    /** 回传收到的身份头，检查上传路由和凭证剥离。 */
+    private static void uploadedFile(HttpExchange exchange) throws IOException {
+        FILE_REQUESTS.incrementAndGet();
+        var headers = exchange.getRequestHeaders();
+        if (!exchange.getRequestURI().getPath().equals("/api/file/upload") || headers.containsKey("Cookie")
+                || headers.containsKey("Authorization") || headers.containsKey("X-CSRF-Token")) {
+            reply(exchange, 400, "{}");
+            return;
+        }
+        String identity = String.join("/", headers.getFirst("X-Auth-Subject"), headers.getFirst("X-Admin-Id"),
+                headers.getFirst("X-Admin-Roles"), headers.getFirst("X-User-Id"));
+        reply(exchange, 200, "{\"upload\":\"" + identity + "\"}");
+    }
+
+    /** 返回 JSON 响应，供真实网关读取或转发。 */
+    private static void reply(HttpExchange exchange, int status, String body) throws IOException {
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", "application/json");
+        exchange.sendResponseHeaders(status, bytes.length);
+        try (var response = exchange.getResponseBody()) {
+            response.write(bytes);
+        }
+    }
+}

@@ -1,20 +1,22 @@
 package com.swordshield.gateway;
 
+import com.swordshield.gateway.config.AdminSessionAuthentication;
+import java.util.Arrays;
+import java.util.stream.Collectors;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
+import org.springframework.cloud.gateway.route.Route;
+import org.springframework.cloud.gateway.support.ServerWebExchangeUtils;
 import org.springframework.core.Ordered;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
-import org.springframework.util.StringUtils;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
-/**
- * 全局过滤器，用于处理用户上下文相关的请求头信息
- * 该过滤器会根据JWT认证信息，在请求头中添加相应的用户标识信息
- */
+/** 根据 Spring Security 确认的身份构造业务服务所需的请求头。 */
 @Component
 public class UserContextHeaderFilter implements GlobalFilter, Ordered {
     /**
@@ -37,98 +39,74 @@ public class UserContextHeaderFilter implements GlobalFilter, Ordered {
      */
     public static final String HEADER_AUTH_VERIFIED = "X-Auth-Verified";
 
-    /**
-     * 管理员标识前缀
-     */
-    private static final String ADMIN_PREFIX = "admin_";
+    private static final String HEADER_ADMIN_ROLES = "X-Admin-Roles";
 
-    /**
-     * 过滤器主方法，处理请求并添加用户上下文相关的请求头
-     *
-     * @param exchange 当前的服务器Web交换对象
-     * @param chain 过滤器链对象
-     * @return Mono<Void> 异步处理结果
-     */
+    /** 清理外部请求头，构造可信转发请求，然后执行一次下游链。 */
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
-        return exchange.getPrincipal()
-                .cast(Authentication.class)
-                .flatMap(auth -> {
-                    // 检查是否为JWT认证令牌
-                    if (auth instanceof JwtAuthenticationToken jwtAuth) {
-                        String subject = jwtAuth.getToken().getSubject();
-                        return chain.filter(withUserHeaders(exchange, subject));
-                    }
-                    return chain.filter(clearUserHeaders(exchange));
-                })
-                .switchIfEmpty(chain.filter(clearUserHeaders(exchange)));
+        // 1. 先选定请求，再运行下游链。下游返回的 Mono<Void> 完成时也没有值。
+        return exchange.<Authentication>getPrincipal()
+                .map(auth -> withTrustedHeaders(exchange, auth))
+                .switchIfEmpty(Mono.fromSupplier(() -> withTrustedHeaders(exchange, null)))
+                .flatMap(chain::filter);
     }
 
-    /**
-     * 为请求添加用户相关的请求头信息
-     *
-     * @param exchange 原始的服务器Web交换对象
-     * @param subject JWT令牌中的主体信息
-     * @return ServerWebExchange 包含用户头信息的新交换对象
-     */
-    private ServerWebExchange withUserHeaders(ServerWebExchange exchange, String subject) {
-        ServerHttpRequest.Builder builder = exchange.getRequest().mutate();
-        // 清除现有的用户相关请求头
-        builder.headers(h -> {
-            h.remove(HEADER_AUTH_SUBJECT);
-            h.remove(HEADER_USER_ID);
-            h.remove(HEADER_ADMIN_ID);
-            h.remove(HEADER_AUTH_VERIFIED);
-        });
+    /** 根据当前身份写入兼容头，后台认证入口保留由 Identity 消费的 Cookie。 */
+    private ServerWebExchange withTrustedHeaders(ServerWebExchange exchange, Authentication auth) {
+        Route route = exchange.getRequiredAttribute(ServerWebExchangeUtils.GATEWAY_ROUTE_ATTR);
+        ServerHttpRequest request = exchange.getRequest().mutate().headers(headers -> {
+            // 1. 清除客户端送来的身份，再按网关确认的结果写入下游所用字段。
+            headers.remove(HEADER_AUTH_SUBJECT);
+            headers.remove(HEADER_USER_ID);
+            headers.remove(HEADER_ADMIN_ID);
+            headers.remove(HEADER_ADMIN_ROLES);
+            headers.remove(HEADER_AUTH_VERIFIED);
 
-        if (StringUtils.hasText(subject)) {
-            builder.header(HEADER_AUTH_SUBJECT, subject);
-            builder.header(HEADER_AUTH_VERIFIED, "gateway");
+            if (auth != null && auth.getPrincipal() instanceof AdminSessionAuthentication.Identity admin) {
+                String adminId = Long.toString(admin.adminId());
+                headers.set(HEADER_ADMIN_ID, adminId);
+                headers.set(HEADER_ADMIN_ROLES, String.join(",", admin.roles()));
+                headers.set(HEADER_USER_ID, adminId);
+                // 旧业务模块通过 admin_<id> 识别后台操作者。
+                headers.set(HEADER_AUTH_SUBJECT, "admin_" + adminId);
+                headers.set(HEADER_AUTH_VERIFIED, "gateway");
+                headers.remove(HttpHeaders.COOKIE);
+                headers.remove(HttpHeaders.AUTHORIZATION);
+                headers.remove(AdminSessionAuthentication.CSRF_HEADER);
+            } else if (auth instanceof JwtAuthenticationToken jwtAuth && jwtAuth.getToken().getSubject() != null) {
+                String subject = jwtAuth.getToken().getSubject();
+                headers.set(HEADER_USER_ID, subject);
+                headers.set(HEADER_AUTH_SUBJECT, subject);
+                headers.set(HEADER_AUTH_VERIFIED, "gateway");
+                headers.remove(HttpHeaders.AUTHORIZATION);
+            }
 
-            String userId = subject;
-            // 检查是否为管理员用户
-            if (subject.startsWith(ADMIN_PREFIX)) {
-                String adminId = subject.substring(ADMIN_PREFIX.length());
-                if (StringUtils.hasText(adminId)) {
-                    builder.header(HEADER_ADMIN_ID, adminId);
-                    userId = adminId;
-                }
+            // 2. 前台和公开路由继续接收自己的 Cookie，后台会话只交给 Identity 的认证路由。
+            if (!"admin-auth".equals(route.getId())) {
+                removeAdminCookie(headers);
+            } else {
+                headers.remove(HttpHeaders.AUTHORIZATION);
             }
-            if (StringUtils.hasText(userId)) {
-                builder.header(HEADER_USER_ID, userId);
-            }
+        }).build();
+        return exchange.mutate().request(request).build();
+    }
+
+    /** 从原始 Cookie 头中移除后台会话，保留其余 Cookie。 */
+    private static void removeAdminCookie(HttpHeaders headers) {
+        var kept = headers.getOrEmpty(HttpHeaders.COOKIE).stream()
+                .flatMap(value -> Arrays.stream(value.split(";")))
+                .map(String::strip)
+                .filter(value -> !value.isEmpty() && !value.startsWith(AdminSessionAuthentication.SESSION_COOKIE + "="))
+                .collect(Collectors.joining("; "));
+        headers.remove(HttpHeaders.COOKIE);
+        if (!kept.isEmpty()) {
+            headers.set(HttpHeaders.COOKIE, kept);
         }
-
-        return exchange.mutate().request(builder.build()).build();
     }
 
-    /**
-     * 清除请求中的用户相关请求头信息
-     *
-     * @param exchange 原始的服务器Web交换对象
-     * @return ServerWebExchange 清除用户头信息后的交换对象
-     */
-    private ServerWebExchange clearUserHeaders(ServerWebExchange exchange) {
-        ServerHttpRequest.Builder builder = exchange.getRequest().mutate();
-        // 清除现有的用户相关请求头
-        builder.headers(h -> {
-            h.remove(HEADER_AUTH_SUBJECT);
-            h.remove(HEADER_USER_ID);
-            h.remove(HEADER_ADMIN_ID);
-            h.remove(HEADER_AUTH_VERIFIED);
-        });
-        return exchange.mutate().request(builder.build()).build();
-    }
-
-    /**
-     * 获取过滤器的执行顺序
-     * 数值越小优先级越高
-     *
-     * @return int 过滤器执行顺序
-     */
+    /** 身份头在网关转发请求之前构造。 */
     @Override
     public int getOrder() {
         return -50;
     }
 }
-

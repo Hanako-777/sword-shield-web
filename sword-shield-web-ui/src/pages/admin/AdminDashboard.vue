@@ -74,18 +74,16 @@
  * 后台管理布局页（Dashboard Shell）。
  *
  * - 提供左侧菜单 + 顶部标题区域，并通过子路由渲染各管理模块页面。
- * - 登出时清理管理员 localStorage 并跳转回 `/admin/login`。
+ * - Identity 确认退出后跳转回 `/admin/login`。
  */
-import { ref, computed } from 'vue'
+import { computed } from 'vue'
+import adminApi, { adminSession } from '../../adminApi'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import Icon from '../../components/ui/Icon.vue'
 
 const router = useRouter()
 const route = useRoute()
-
-const adminUsername = ref(localStorage.getItem('adminUsername') || '')
-const adminNickname = ref(localStorage.getItem('adminNickname') || '')
 
 const activeMenu = computed(() => {
   if (route.path.includes('/admin/dashboard/activities')) return 'activities'
@@ -132,16 +130,22 @@ async function logout() {
       cancelButtonText: '取消',
       type: 'warning'
     })
-    
-    localStorage.removeItem('adminToken')
-    localStorage.removeItem('adminId')
-    localStorage.removeItem('adminUsername')
-    localStorage.removeItem('adminNickname')
-    
+  } catch {
+    return
+  }
+
+  // Identity 确认销毁会话后，再清除页面中的管理员身份。
+  try {
+    const { data } = await adminApi.post('/admin/auth/logout')
+    if (data.code !== 0) {
+      ElMessage.error(data.message || '退出失败，请稍后重试')
+      return
+    }
+    adminSession.value = null
     ElMessage.success('已退出登录')
     router.push('/admin/login')
   } catch {
-    // User cancelled
+    ElMessage.error('退出失败，请稍后重试')
   }
 }
 </script>

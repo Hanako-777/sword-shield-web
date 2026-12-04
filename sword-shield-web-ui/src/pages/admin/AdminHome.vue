@@ -120,12 +120,12 @@
  * 依赖接口：
  * - GET `/admin/activities`
  */
-import { ref, onMounted } from 'vue'
-import adminApi from '../../adminApi'
+import { computed, ref, onMounted } from 'vue'
+import adminApi, { adminSession } from '../../adminApi'
 import Icon from '../../components/ui/Icon.vue'
 
-const adminUsername = ref(localStorage.getItem('adminUsername') || '')
-const adminNickname = ref(localStorage.getItem('adminNickname') || '')
+const adminUsername = computed(() => adminSession.value?.username || '')
+const adminNickname = computed(() => adminSession.value?.nickname || '')
 
 const stats = ref({
   totalActivities: 0,

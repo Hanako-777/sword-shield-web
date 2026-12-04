@@ -204,11 +204,6 @@ const form = ref<Activity>({
   status: 1
 })
 
-function getAuthHeaders() {
-  const token = localStorage.getItem('adminToken')
-  return { Authorization: `Bearer ${token}` }
-}
-
 async function loadActivities() {
   loading.value = true
   try {

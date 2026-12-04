@@ -4,27 +4,34 @@ import com.swordshield.common.Response;
 import com.swordshield.common.ErrorCode;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.cloud.client.loadbalancer.reactive.ReactorLoadBalancerExchangeFilterFunction;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.convert.converter.Converter;
-import org.springframework.http.HttpStatus;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
+import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
-import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
-import org.springframework.security.oauth2.server.resource.authentication.ReactiveJwtAuthenticationConverterAdapter;
 import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.security.web.server.ServerAuthenticationEntryPoint;
 import org.springframework.security.web.server.authorization.ServerAccessDeniedHandler;
+import org.springframework.security.web.server.authentication.AuthenticationWebFilter;
+import org.springframework.security.web.server.context.NoOpServerSecurityContextRepository;
+import org.springframework.security.web.server.savedrequest.NoOpServerRequestCache;
+import org.springframework.security.web.server.util.matcher.NegatedServerWebExchangeMatcher;
+import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatchers;
 import org.springframework.util.StringUtils;
+import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -32,8 +39,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * 网关安全配置类
@@ -45,57 +50,91 @@ import java.util.List;
 public class SecurityConfig {
     private static final String DEFAULT_SECRET = "swordshield-dev-secret-change-me";
     private static final String ADMIN_PREFIX = "admin_";
+    private static final String[] PUBLIC_CONTENT_READS = {
+            "/api/content/materials", "/api/content/material",
+            "/api/content/media", "/api/content/media/item", "/api/content/media/by-article"
+    };
+
     private final ObjectMapper objectMapper;
 
     public SecurityConfig(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
     }
 
-    /**
-     * 配置安全过滤器链
-     * 设置CSRF、HTTP基本认证、表单登录、登出等安全策略，配置路径权限和JWT认证
-     *
-     * @param http 安全配置对象
-     * @param props 网关安全属性配置
-     * @param jwtAuthConverter JWT认证转换器
-     * @return 安全过滤器链
-     */
+    /** 后台业务请求使用 Identity 会话，后台认证端点由 Identity 直接处理。 */
     @Bean
-    public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http,
-                                                         GatewaySecurityProperties props,
-                                                         Converter<Jwt, ? extends Mono<? extends AbstractAuthenticationToken>> jwtAuthConverter) {
-        String[] permitAll = props.getPermitAll().toArray(new String[0]);
-        String[] adminPaths = props.getAdminPaths().toArray(new String[0]);
+    @Order(1)
+    public SecurityWebFilterChain adminSecurityWebFilterChain(ServerHttpSecurity http, GatewaySecurityProperties props,
+            WebClient.Builder webClient, ReactorLoadBalancerExchangeFilterFunction loadBalancer) {
+        // 1. 先选中后台路径，资料和媒体的旧写入口也纳入本链。
+        var adminPaths = ServerWebExchangeMatchers.matchers(
+                ServerWebExchangeMatchers.pathMatchers(props.getAdminPaths().toArray(String[]::new)),
+                ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/api/content/material", "/api/content/media"),
+                ServerWebExchangeMatchers.pathMatchers(HttpMethod.DELETE, "/api/content/material/**", "/api/content/media/**"));
+        var identityEndpoints = ServerWebExchangeMatchers.matchers(
+                ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/api/admin/auth/login", "/api/admin/auth/logout"),
+                ServerWebExchangeMatchers.pathMatchers(HttpMethod.GET, "/api/admin/auth/me"));
 
+        // 2. 业务请求向 Identity 校验会话，登录、会话查询和退出走 Identity 原有处理。
+        var manager = new AdminSessionAuthentication(webClient.clone().filter(loadBalancer)
+                .baseUrl("http://sword-shield-identity").build());
+        var adminAuthentication = new AuthenticationWebFilter(manager);
+        adminAuthentication.setServerAuthenticationConverter(manager::convert);
+        adminAuthentication.setRequiresAuthenticationMatcher(new NegatedServerWebExchangeMatcher(identityEndpoints));
+        adminAuthentication.setAuthenticationFailureHandler((filterExchange, failure) -> {
+            var exchange = filterExchange.getExchange();
+            if (failure instanceof AdminSessionAuthentication.SessionForbiddenException) {
+                return jsonAccessDeniedHandler().handle(exchange, new AccessDeniedException(failure.getMessage(), failure));
+            }
+            return jsonAuthEntryPoint().commence(exchange, failure);
+        });
+
+        // Identity 按原始请求方法校验 CSRF，网关只使用它确认的身份。
+        return apiSecurity(http)
+                .securityMatcher(adminPaths)
+                .addFilterAt(adminAuthentication, SecurityWebFiltersOrder.AUTHENTICATION)
+                .authorizeExchange(exchanges -> exchanges
+                        .matchers(identityEndpoints).permitAll()
+                        .anyExchange().hasRole("ADMIN"))
+                .build();
+    }
+
+    /** 其余请求按前台公开规则与 JWT 验证处理。 */
+    @Bean
+    @Order(2)
+    public SecurityWebFilterChain portalSecurityWebFilterChain(ServerHttpSecurity http, GatewaySecurityProperties props) {
+        return apiSecurity(http)
+                .authorizeExchange(exchanges -> {
+                    exchanges.pathMatchers("/internal/**").denyAll();
+                    exchanges.pathMatchers(HttpMethod.GET, PUBLIC_CONTENT_READS).permitAll();
+                    exchanges.pathMatchers(HttpMethod.HEAD, PUBLIC_CONTENT_READS).permitAll();
+
+                    // 这里是后台链外的请求。资料和媒体只开放上面列出的读取方法。
+                    exchanges.pathMatchers("/api/content/material", "/api/content/material/**",
+                            "/api/content/materials", "/api/content/media/**").denyAll();
+                    if (!props.getPermitAll().isEmpty()) {
+                        exchanges.pathMatchers(props.getPermitAll().toArray(String[]::new)).permitAll();
+                    }
+                    exchanges.anyExchange().authenticated();
+                })
+                .oauth2ResourceServer(oauth2 -> oauth2
+                        .authenticationEntryPoint(jsonAuthEntryPoint())
+                        .jwt(Customizer.withDefaults()))
+                .build();
+    }
+
+    /** 为 JSON API 禁用浏览器登录流程，网关不创建或保存会话。 */
+    private ServerHttpSecurity apiSecurity(ServerHttpSecurity http) {
         return http
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
                 .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
                 .logout(ServerHttpSecurity.LogoutSpec::disable)
+                .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
+                .requestCache(cache -> cache.requestCache(NoOpServerRequestCache.getInstance()))
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(jsonAuthEntryPoint())
-                        .accessDeniedHandler(jsonAccessDeniedHandler())
-                )
-                .authorizeExchange(exchanges -> {
-                    // 配置特定路径的管理员权限要求
-                    // 某些端点对公共读取和管理员写入使用相同路径，首先按HTTP方法强制管理员授权
-                    exchanges.pathMatchers(HttpMethod.POST, "/api/content/material").hasRole("ADMIN");
-                    exchanges.pathMatchers(HttpMethod.DELETE, "/api/content/material/**").hasRole("ADMIN");
-                    exchanges.pathMatchers(HttpMethod.POST, "/api/content/media").hasRole("ADMIN");
-                    exchanges.pathMatchers(HttpMethod.DELETE, "/api/content/media/**").hasRole("ADMIN");
-
-                    if (permitAll.length > 0) {
-                        exchanges.pathMatchers(permitAll).permitAll();
-                    }
-                    if (adminPaths.length > 0) {
-                        exchanges.pathMatchers(adminPaths).hasRole("ADMIN");
-                    }
-                    exchanges.anyExchange().authenticated();
-                })
-                .oauth2ResourceServer(oauth2 -> oauth2
-                        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthConverter))
-                )
-                .build();
+                        .accessDeniedHandler(jsonAccessDeniedHandler()));
     }
 
     /**
@@ -113,37 +152,12 @@ public class SecurityConfig {
         }
         SecretKey key = new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
         NimbusReactiveJwtDecoder decoder = NimbusReactiveJwtDecoder.withSecretKey(key).build();
-        decoder.setJwtValidator(JwtValidators.createDefault());
+        // 旧后台 JWT 曾用同一密钥签发，前台链需要明确拒绝这些仍在有效期内的令牌。
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefault(), jwt ->
+                jwt.getSubject() != null && jwt.getSubject().startsWith(ADMIN_PREFIX)
+                        ? OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token"))
+                        : OAuth2TokenValidatorResult.success()));
         return decoder;
-    }
-
-    /**
-     * 创建JWT认证转换器
-     * 将JWT转换为认证令牌，设置权限转换逻辑
-     *
-     * @return JWT认证转换器
-     */
-    @Bean
-    public Converter<Jwt, ? extends Mono<? extends AbstractAuthenticationToken>> jwtAuthenticationConverter() {
-        JwtAuthenticationConverter delegate = new JwtAuthenticationConverter();
-        delegate.setJwtGrantedAuthoritiesConverter(this::authoritiesFromSubject);
-        return new ReactiveJwtAuthenticationConverterAdapter(delegate);
-    }
-
-    /**
-     * 从JWT主题中提取权限信息
-     * 根据主题是否以管理员前缀开头来分配管理员权限
-     *
-     * @param jwt JWT令牌
-     * @return 权限列表
-     */
-    private List<GrantedAuthority> authoritiesFromSubject(Jwt jwt) {
-        String subject = jwt == null ? null : jwt.getSubject();
-        List<GrantedAuthority> authorities = new ArrayList<>();
-        if (StringUtils.hasText(subject) && subject.startsWith(ADMIN_PREFIX)) {
-            authorities.add(new SimpleGrantedAuthority("ROLE_ADMIN"));
-        }
-        return authorities;
     }
 
     /**

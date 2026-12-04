@@ -7,12 +7,11 @@ COPY pom.xml ./
 COPY sword-shield-common/pom.xml sword-shield-common/pom.xml
 COPY sword-shield-api/pom.xml sword-shield-api/pom.xml
 COPY sword-shield-gateway/pom.xml sword-shield-gateway/pom.xml
-COPY sword-shield-user/pom.xml sword-shield-user/pom.xml
+COPY sword-shield-identity/pom.xml sword-shield-identity/pom.xml
 COPY sword-shield-activity/pom.xml sword-shield-activity/pom.xml
 COPY sword-shield-content/pom.xml sword-shield-content/pom.xml
 COPY sword-shield-interaction/pom.xml sword-shield-interaction/pom.xml
 COPY sword-shield-file/pom.xml sword-shield-file/pom.xml
-COPY sword-shield-admin/pom.xml sword-shield-admin/pom.xml
 COPY sword-shield-ai/pom.xml sword-shield-ai/pom.xml
 COPY sword-shield-payment/pom.xml sword-shield-payment/pom.xml
 RUN mvn -B -DskipTests -pl sword-shield-payment -am dependency:go-offline

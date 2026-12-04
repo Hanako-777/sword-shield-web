@@ -104,7 +104,7 @@
  * - 支持列表查看、复制下载链接（预签名 URL）、删除资料等操作。
  *
  * 依赖接口（部分）：
- * - POST `/file/upload`
+ * - POST `/admin/file/upload`
  * - POST `/content/material`、GET `/content/materials`、DELETE `/content/material/:id`
  * - GET `/file/presigned`
  */
@@ -148,7 +148,7 @@ async function submitMaterial() {
     const formData = new FormData()
     formData.append('file', selectedFile.value)
 
-    const uploadRes = await adminApi.post('/file/upload', formData, {
+    const uploadRes = await adminApi.post('/admin/file/upload', formData, {
       headers: { 'Content-Type': 'multipart/form-data' }
     })
 

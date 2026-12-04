@@ -1,12 +1,13 @@
 /**
  * 前端路由与鉴权守卫。
  *
- * - `/admin/**`：管理端路由，使用 `adminToken` 鉴权；未登录会跳转到 `/admin/login`（支持 redirect 深链）。
+ * - `/admin/**`：管理端路由，使用后台会话鉴权；未登录会跳转到 `/admin/login`（支持 redirect 深链）。
  * - 其它路由：用户端路由，使用 `token` 鉴权；标记为 `meta.public` 的路由允许匿名访问。
  * - 内置 JWT 过期判断：若 token 过期会清理 localStorage 并触发重新登录。
  */
 import { createRouter, createWebHistory } from 'vue-router'
-import type { NavigationGuardNext, RouteLocationNormalized } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import adminApi, { adminSession } from './adminApi'
 import Login from './pages/Login.vue'
 import Register from './pages/Register.vue'
 import Home from './pages/Home.vue'
@@ -119,31 +120,41 @@ function clearUserAuth() {
   localStorage.removeItem('userAvatar')
 }
 
-function clearAdminAuth() {
-  localStorage.removeItem('adminToken')
-  localStorage.removeItem('adminId')
-  localStorage.removeItem('adminUsername')
-  localStorage.removeItem('adminNickname')
+/** 保留后台深链接，供登录成功后返回。 */
+function adminLoginRoute(redirect: string) {
+  return { path: '/admin/login', query: { redirect } }
 }
 
-router.beforeEach((to: RouteLocationNormalized, from: RouteLocationNormalized, next: NavigationGuardNext) => {
-  // Admin routes authentication with deep link support
-  if (to.path.startsWith('/admin')) {
-    const adminToken = localStorage.getItem('adminToken')
-    const adminTokenExpired = adminToken ? isJwtExpired(adminToken) : false
-    if (adminToken && adminTokenExpired) {
-      clearAdminAuth()
+adminApi.interceptors.response.use((response) => {
+  // 页面已登录时，业务请求的 401 代表服务器已不再认可该会话。
+  if (response.data.code === 401 && adminSession.value) {
+    adminSession.value = null
+    const current = router.currentRoute.value
+    if (current.path.startsWith('/admin/') && current.path !== '/admin/login') {
+      void router.replace(adminLoginRoute(current.fullPath))
     }
+  }
+  return response
+})
 
-    if (to.path !== '/admin/login') {
-      if (!adminToken || adminTokenExpired) {
-        return next({
-          path: '/admin/login',
-          query: { redirect: to.fullPath }
-        })
+router.beforeEach(async (to) => {
+  if (to.path === '/admin' || to.path.startsWith('/admin/')) {
+    if (to.path === '/admin/login' || adminSession.value) return
+
+    // 刷新或打开后台深链接时，使用浏览器携带的会话 Cookie 恢复身份。
+    try {
+      const { data } = await adminApi.get('/admin/auth/me')
+      if (data.code === 0) {
+        adminSession.value = data.data
+        return
       }
+      if (data.code !== 401 && data.code !== 403) {
+        ElMessage.error(data.message || '无法恢复后台登录，请稍后重试')
+      }
+    } catch {
+      ElMessage.error('无法恢复后台登录，请稍后重试')
     }
-    return next()
+    return adminLoginRoute(to.fullPath)
   }
 
   const isPublic = to.matched.some((record) => record.meta.public)
@@ -155,13 +166,11 @@ router.beforeEach((to: RouteLocationNormalized, from: RouteLocationNormalized, n
   const action = Array.isArray(to.query.action) ? to.query.action[0] : (to.query.action as string | undefined)
   const requiresActionAuth = to.path.startsWith('/activity') && action === 'register'
   if ((!isPublic || requiresActionAuth) && (!token || tokenExpired)) {
-    return next({
+    return {
       path: '/login',
       query: { redirect: to.fullPath }
-    })
+    }
   }
-
-  next()
 })
 
 export default router

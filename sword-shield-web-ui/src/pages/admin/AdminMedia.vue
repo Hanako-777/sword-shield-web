@@ -203,7 +203,7 @@
  * - 支持筛选、预览（预签名 URL）、删除等操作。
  *
  * 依赖接口（部分）：
- * - POST `/file/upload`
+ * - POST `/admin/file/upload`
  * - POST `/content/media`、GET `/content/media`、DELETE `/content/media/:id`
  * - GET `/content/articles`（用于关联文章下拉）
  * - GET `/file/presigned`
@@ -260,7 +260,7 @@ async function submitMedia() {
     const formData = new FormData()
     formData.append('file', selectedFile.value)
     
-    const uploadRes = await adminApi.post('/file/upload', formData, {
+    const uploadRes = await adminApi.post('/admin/file/upload', formData, {
       headers: { 'Content-Type': 'multipart/form-data' }
     })
     

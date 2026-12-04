@@ -47,7 +47,7 @@
 /**
  * 管理员登录页。
  *
- * - 调用后端管理员登录接口换取 JWT，并写入 localStorage：`adminToken/adminId/adminUsername/adminNickname`。
+ * - 登录后由 Identity 下发会话 Cookie，页面在内存中保存管理员信息和 CSRF token。
  * - 登录成功后根据 query `redirect` 跳转到后台目标页面（默认 `/admin/dashboard`）。
  *
  * 依赖接口：
@@ -55,7 +55,7 @@
  */
 import { reactive, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import adminApi from '../../adminApi'
+import adminApi, { adminSession } from '../../adminApi'
 import { ElMessage } from 'element-plus'
 
 const router = useRouter()
@@ -73,10 +73,7 @@ async function login() {
   try {
     const { data } = await adminApi.post('/admin/auth/login', form)
     if (data.code === 0) {
-      localStorage.setItem('adminToken', data.data.token)
-      localStorage.setItem('adminId', data.data.adminId)
-      localStorage.setItem('adminUsername', data.data.username)
-      localStorage.setItem('adminNickname', data.data.nickname)
+      adminSession.value = data.data
       ElMessage.success('登录成功')
       const redirect = (route.query.redirect as string) || '/admin/dashboard'
       router.push(redirect)
