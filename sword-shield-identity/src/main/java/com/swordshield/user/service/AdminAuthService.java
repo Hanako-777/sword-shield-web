@@ -132,7 +132,7 @@ public class AdminAuthService {
 
         if (admin.getStatus() == null || admin.getStatus() != 1) {
             revokeAllSessions(admin.getId());
-            throw new ForbiddenException("管理员账号已被禁用");
+            throw new DisabledAdminSessionException();
         }
 
         // 滑动续期 8 小时
@@ -288,6 +288,13 @@ public class AdminAuthService {
             s = s.substring(0, s.length() - 1);
         }
         return s.toLowerCase(Locale.ROOT);
+    }
+
+    /** 已登录的管理员被禁用，客户端需要退出后台。 */
+    public static final class DisabledAdminSessionException extends ForbiddenException {
+        private DisabledAdminSessionException() {
+            super("管理员账号已被禁用");
+        }
     }
 
     public record SessionRecord(Long adminId, String csrfToken) {}

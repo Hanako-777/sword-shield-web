@@ -11,7 +11,6 @@ import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
@@ -39,6 +38,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 /**
  * 网关安全配置类
@@ -83,8 +83,8 @@ public class SecurityConfig {
         adminAuthentication.setRequiresAuthenticationMatcher(new NegatedServerWebExchangeMatcher(identityEndpoints));
         adminAuthentication.setAuthenticationFailureHandler((filterExchange, failure) -> {
             var exchange = filterExchange.getExchange();
-            if (failure instanceof AdminSessionAuthentication.SessionForbiddenException) {
-                return jsonAccessDeniedHandler().handle(exchange, new AccessDeniedException(failure.getMessage(), failure));
+            if (failure instanceof AdminSessionAuthentication.SessionForbiddenException forbidden) {
+                return writeForbidden(exchange, forbidden.reason());
             }
             return jsonAuthEntryPoint().commence(exchange, failure);
         });
@@ -199,7 +199,16 @@ public class SecurityConfig {
      * @return 访问拒绝处理器
      */
     private ServerAccessDeniedHandler jsonAccessDeniedHandler() {
-        return (exchange, ex) -> writeJson(exchange, HttpStatus.FORBIDDEN, Response.error(ErrorCode.FORBIDDEN, "无权限访问"));
+        return (exchange, ex) -> writeForbidden(exchange, null);
+    }
+
+    /** 生成禁止访问响应，并在会话校验提供原因时交给管理端处理。 */
+    private Mono<Void> writeForbidden(ServerWebExchange exchange, String reason) {
+        var body = Response.<Map<String, String>>error(ErrorCode.FORBIDDEN, "无权限访问");
+        if (reason != null) {
+            body.setData(Map.of("reason", reason));
+        }
+        return writeJson(exchange, HttpStatus.FORBIDDEN, body);
     }
 
     /**

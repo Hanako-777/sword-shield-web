@@ -126,8 +126,10 @@ function adminLoginRoute(redirect: string) {
 }
 
 adminApi.interceptors.response.use((response) => {
-  // 页面已登录时，业务请求的 401 代表服务器已不再认可该会话。
-  if (response.data.code === 401 && adminSession.value) {
+  // 普通 403 只拒绝当前操作，账号禁用时才需要结束已登录的会话。
+  const { code, data } = response.data
+  const sessionEnded = code === 401 || (code === 403 && data?.reason === 'ADMIN_ACCOUNT_DISABLED')
+  if (sessionEnded && adminSession.value) {
     adminSession.value = null
     const current = router.currentRoute.value
     if (current.path.startsWith('/admin/') && current.path !== '/admin/login') {

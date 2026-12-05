@@ -1,5 +1,6 @@
 package com.swordshield.user.controller;
 
+import com.swordshield.common.ErrorCode;
 import com.swordshield.common.Response;
 import com.swordshield.user.dto.AdminLoginRequest;
 import com.swordshield.user.service.AdminAuthService;
@@ -97,6 +98,15 @@ public class AdminAuthController {
         identity.put("username", profile.get("username"));
         identity.put("roles", profile.get("roles"));
         return Response.ok(identity);
+    }
+
+    /** 区分会话因账号禁用而撤销与普通的权限拒绝。 */
+    @ExceptionHandler(AdminAuthService.DisabledAdminSessionException.class)
+    public ResponseEntity<Response<Map<String, String>>> disabledAdminSession(
+            AdminAuthService.DisabledAdminSessionException exception) {
+        var response = Response.<Map<String, String>>error(ErrorCode.FORBIDDEN, exception.getMessage());
+        response.setData(Map.of("reason", "ADMIN_ACCOUNT_DISABLED"));
+        return ResponseEntity.status(ErrorCode.FORBIDDEN.code).body(response);
     }
 
     private String resolveClientIp(HttpServletRequest request) {

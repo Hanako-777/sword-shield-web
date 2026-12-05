@@ -71,12 +71,18 @@ class AdminSecurityRoutingTest {
     @Test
     void adminWriteRequiresSessionAndCsrfBeforeForwardingOneUpload() throws Exception {
         String upload = "/api/admin/file/upload";
-        // 1. 缺少会话、会话失效、证明错误和 Identity 不可用时，业务服务均收不到上传。
+        // 1. 会话校验拒绝或 Identity 不可用时，业务服务均收不到上传。
         int uploadsBefore = FILE_REQUESTS.get();
         assertThat(send("POST", upload, "Authorization", "Bearer " + JwtUtil.generateToken("21")).statusCode())
                 .isEqualTo(401);
         assertThat(send("POST", upload, "Cookie", "admin_session=stale").statusCode()).isEqualTo(401);
-        assertThat(send("POST", upload, "Cookie", "admin_session=valid").statusCode()).isEqualTo(403);
+        var invalidCsrf = send("POST", upload, "Cookie", "admin_session=valid");
+        assertThat(invalidCsrf.statusCode()).isEqualTo(403);
+        assertThat(invalidCsrf.body()).doesNotContain("ADMIN_ACCOUNT_DISABLED");
+        var disabled = send("POST", upload, "Cookie", "admin_session=disabled",
+                "X-CSRF-Token", "proof", "Origin", "http://localhost:5173");
+        assertThat(disabled.statusCode()).isEqualTo(403);
+        assertThat(disabled.body()).contains("\"data\":{\"reason\":\"ADMIN_ACCOUNT_DISABLED\"}");
         assertThat(send("POST", upload, "Cookie", "admin_session=offline").statusCode()).isEqualTo(503);
         assertThat(FILE_REQUESTS.get()).isEqualTo(uploadsBefore);
 
@@ -126,6 +132,8 @@ class AdminSecurityRoutingTest {
             reply(exchange, 400, "{\"code\":400}");
         } else if ("admin_session=offline".equals(headers.getFirst("Cookie"))) {
             reply(exchange, 503, "{\"code\":503}");
+        } else if ("admin_session=disabled".equals(headers.getFirst("Cookie"))) {
+            reply(exchange, 403, "{\"code\":403,\"data\":{\"reason\":\"ADMIN_ACCOUNT_DISABLED\"}}");
         } else if (!"admin_session=valid".equals(headers.getFirst("Cookie"))) {
             reply(exchange, 401, "{\"code\":401}");
         } else if (!"proof".equals(headers.getFirst("X-CSRF-Token"))

@@ -1,11 +1,17 @@
 package com.swordshield.user;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.swordshield.common.ForbiddenException;
+import com.swordshield.user.controller.AdminAuthController;
 import com.swordshield.user.domain.AdminUser;
 import com.swordshield.user.repository.AdminUserRepository;
 import com.swordshield.user.service.AdminAuthService;
 import com.swordshield.user.service.LoginSecurityService;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,6 +20,7 @@ import org.springframework.data.redis.core.SetOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.time.Duration;
 import java.util.*;
@@ -97,7 +104,7 @@ public class AdminAuthServiceTest {
     }
 
     @Test
-    void testLoginValidateCsrfOriginDisableAndLogout() {
+    void testLoginValidateCsrfOriginDisableAndLogout() throws Exception {
         AdminUser admin = new AdminUser();
         admin.setId(1L);
         admin.setUsername("admin");
@@ -132,8 +139,15 @@ public class AdminAuthServiceTest {
 
         // 6. 禁用管理员后下一次校验立即失效并清理 Redis 会话
         admin.setStatus(0);
-        Assertions.assertThrows(ForbiddenException.class, () ->
-                service.validateSession(loginRes.sessionId(), "GET", null, null, true));
+        MockMvcBuilders.standaloneSetup(new AdminAuthController(service, false)).build()
+                .perform(post("/internal/admin/session/validate")
+                        .cookie(new Cookie("admin_session", loginRes.sessionId()))
+                        .header("X-Original-Method", "PUT")
+                        .header("X-CSRF-Token", loginRes.csrfToken())
+                        .header("Origin", "http://localhost:5173"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(403))
+                .andExpect(jsonPath("$.data.reason").value("ADMIN_ACCOUNT_DISABLED"));
         Assertions.assertTrue(kvStore.isEmpty());
 
         // 7. 恢复启用重新登录 -> 登出校验 CSRF -> 登出后会话立即失效

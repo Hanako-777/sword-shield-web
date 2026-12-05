@@ -1,6 +1,7 @@
 package com.swordshield.gateway.config;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.swordshield.common.ErrorCode;
 import java.time.Duration;
 import java.util.List;
@@ -58,8 +59,15 @@ public final class AdminSessionAuthentication implements ReactiveAuthenticationM
                 })
                 .exchangeToMono(response -> {
                     int status = response.statusCode().value();
-                    if (status == 401 || status == 403) {
+                    if (status == 401) {
                         return Mono.error(rejection(status));
+                    }
+                    if (status == 403) {
+                        // 禁用账号和普通拒绝共用 403，保留 Identity 提供的原因供前端判断。
+                        return response.bodyToMono(JsonNode.class)
+                                .map(body -> new SessionForbiddenException(body.path("data").path("reason").textValue()))
+                                .defaultIfEmpty(new SessionForbiddenException(null))
+                                .flatMap(Mono::error);
                     }
                     if (status != 200) {
                         return Mono.error(new ResponseStatusException(
@@ -88,7 +96,7 @@ public final class AdminSessionAuthentication implements ReactiveAuthenticationM
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
         }
         if (!admin.roles().contains("ADMIN")) {
-            throw new SessionForbiddenException();
+            throw new SessionForbiddenException(null);
         }
 
         // 转发业务请求时只需要身份和角色，认证结果里不再保留 Cookie 或 CSRF 证明。
@@ -97,7 +105,7 @@ public final class AdminSessionAuthentication implements ReactiveAuthenticationM
 
     /** 将认证失败交给网关安全链的 JSON 响应处理。 */
     private static AuthenticationException rejection(int code) {
-        return code == 403 ? new SessionForbiddenException() : new BadCredentialsException("后台会话无效");
+        return code == 403 ? new SessionForbiddenException(null) : new BadCredentialsException("后台会话无效");
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -109,8 +117,15 @@ public final class AdminSessionAuthentication implements ReactiveAuthenticationM
     private record SessionCredentials(String sessionId, String method, List<String> csrf, List<String> origin) {}
 
     static final class SessionForbiddenException extends AuthenticationException {
-        SessionForbiddenException() {
+        private final String reason;
+
+        SessionForbiddenException(String reason) {
             super("后台会话校验被拒绝");
+            this.reason = reason;
+        }
+
+        String reason() {
+            return reason;
         }
     }
 }
