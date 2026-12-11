@@ -16,7 +16,6 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
-import org.springframework.data.redis.core.SetOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -33,7 +32,6 @@ public class AdminAuthServiceTest {
     private AdminAuthService service;
 
     private final Map<String, String> kvStore = new HashMap<>();
-    private final Map<String, Set<String>> setStore = new HashMap<>();
 
     @SuppressWarnings("unchecked")
     @BeforeEach
@@ -42,10 +40,7 @@ public class AdminAuthServiceTest {
         loginSecurityService = Mockito.mock(LoginSecurityService.class);
         redis = Mockito.mock(StringRedisTemplate.class);
         ValueOperations<String, String> valueOps = Mockito.mock(ValueOperations.class);
-        SetOperations<String, String> setOps = Mockito.mock(SetOperations.class);
-
         Mockito.when(redis.opsForValue()).thenReturn(valueOps);
-        Mockito.when(redis.opsForSet()).thenReturn(setOps);
 
         Mockito.doAnswer(inv -> {
             kvStore.put(inv.getArgument(0), inv.getArgument(1));
@@ -54,45 +49,7 @@ public class AdminAuthServiceTest {
 
         Mockito.when(valueOps.get(Mockito.anyString())).thenAnswer(inv -> kvStore.get(inv.getArgument(0)));
 
-        Mockito.when(setOps.add(Mockito.anyString(), Mockito.any(String[].class))).thenAnswer(inv -> {
-            String key = inv.getArgument(0);
-            Object[] raw = inv.getRawArguments();
-            Set<String> target = setStore.computeIfAbsent(key, k -> new HashSet<>());
-            if (raw.length > 1 && raw[1] instanceof Object[] arr) {
-                for (Object v : arr) target.add(String.valueOf(v));
-                return (long) arr.length;
-            }
-            for (int i = 1; i < raw.length; i++) target.add(String.valueOf(raw[i]));
-            return (long) (raw.length - 1);
-        });
-        Mockito.when(setOps.members(Mockito.anyString())).thenAnswer(inv -> setStore.getOrDefault(inv.getArgument(0), Set.of()));
-        Mockito.when(setOps.remove(Mockito.anyString(), Mockito.any(Object[].class))).thenAnswer(inv -> {
-            String key = inv.getArgument(0);
-            Object[] raw = inv.getRawArguments();
-            Set<String> s = setStore.get(key);
-            if (s != null) {
-                if (raw.length > 1 && raw[1] instanceof Object[] arr) {
-                    for (Object v : arr) s.remove(String.valueOf(v));
-                } else {
-                    for (int i = 1; i < raw.length; i++) s.remove(String.valueOf(raw[i]));
-                }
-            }
-            return 1L;
-        });
-
-        Mockito.when(redis.delete(Mockito.anyString())).thenAnswer(inv -> {
-            String key = inv.getArgument(0);
-            boolean removed = kvStore.remove(key) != null || setStore.remove(key) != null;
-            return removed;
-        });
-        Mockito.when(redis.delete(Mockito.anyCollection())).thenAnswer(inv -> {
-            Collection<String> keys = inv.getArgument(0);
-            long count = 0;
-            for (String key : keys) {
-                if (kvStore.remove(key) != null || setStore.remove(key) != null) count++;
-            }
-            return count;
-        });
+        Mockito.when(redis.delete(Mockito.anyString())).thenAnswer(inv -> kvStore.remove(inv.getArgument(0)) != null);
 
         service = new AdminAuthService(
                 adminRepo,
@@ -121,11 +78,9 @@ public class AdminAuthServiceTest {
         Assertions.assertNotNull(loginRes.csrfToken());
 
         // 2. GET 校验无需 CSRF Token
-        Mockito.clearInvocations(redis);
         Map<String, Object> getRes = service.validateSession(loginRes.sessionId(), "GET", null, null, true);
         Assertions.assertEquals("1", getRes.get("adminId"));
         Mockito.verify(redis).expire("ss:admin:session:" + loginRes.sessionId(), Duration.ofHours(8));
-        Mockito.verify(redis).expire("ss:admin:sessions:1", Duration.ofHours(24));
 
         // 3. POST 缺少/错误 CSRF Token 拒绝
         Assertions.assertThrows(ForbiddenException.class, () ->
@@ -140,7 +95,9 @@ public class AdminAuthServiceTest {
                 loginRes.sessionId(), "POST", loginRes.csrfToken(), "http://localhost:5173", true);
         Assertions.assertEquals(List.of("ADMIN"), postRes.get("roles"));
 
-        // 6. 禁用管理员后下一次校验立即失效并清理 Redis 会话
+        // 6. 第二台设备登录。禁用后第一台设备再次请求，只删除第一台的会话。
+        AdminAuthService.AdminLoginResult secondDevice = service.login(
+                "admin", "admin123", "127.0.0.1", "http://localhost:5173");
         admin.setStatus(0);
         MockMvcBuilders.standaloneSetup(new AdminAuthController(service, false)).build()
                 .perform(post("/internal/admin/session/validate")
@@ -151,15 +108,21 @@ public class AdminAuthServiceTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(403))
                 .andExpect(jsonPath("$.data.reason").value("ADMIN_ACCOUNT_DISABLED"));
-        Assertions.assertTrue(kvStore.isEmpty());
+        Assertions.assertEquals(Set.of("ss:admin:session:" + secondDevice.sessionId()), kvStore.keySet());
 
-        // 7. 恢复启用重新登录 -> 登出校验 CSRF -> 登出后会话立即失效
+        // 7. 重新启用后，第二台设备沿用未到期的会话，第一台设备需要重新登录。
         admin.setStatus(1);
-        AdminAuthService.AdminLoginResult loginRes2 = service.login("admin", "admin123", "127.0.0.1", "http://localhost:5173");
-        Assertions.assertThrows(ForbiddenException.class, () ->
-                service.logout(loginRes2.sessionId(), "bad-csrf", "http://localhost:5173"));
-        service.logout(loginRes2.sessionId(), loginRes2.csrfToken(), "http://localhost:5173");
+        Map<String, Object> restored = service.validateSession(secondDevice.sessionId(), "GET", null, null, true);
+        Assertions.assertEquals("1", restored.get("adminId"));
         Assertions.assertThrows(SecurityException.class, () ->
-                service.validateSession(loginRes2.sessionId(), "GET", null, null, true));
+                service.validateSession(loginRes.sessionId(), "GET", null, null, true));
+
+        // 8. 第二台设备退出时校验 CSRF，退出后会话立即失效。
+        Assertions.assertThrows(ForbiddenException.class, () ->
+                service.logout(secondDevice.sessionId(), "bad-csrf", "http://localhost:5173"));
+        service.logout(secondDevice.sessionId(), secondDevice.csrfToken(), "http://localhost:5173");
+        Assertions.assertThrows(SecurityException.class, () ->
+                service.validateSession(secondDevice.sessionId(), "GET", null, null, true));
+        Mockito.verify(redis, Mockito.never()).opsForSet();
     }
 }

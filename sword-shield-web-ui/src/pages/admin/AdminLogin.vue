@@ -75,7 +75,12 @@ async function login() {
     if (data.code === 0) {
       adminSession.value = data.data
       ElMessage.success('登录成功')
-      const redirect = (route.query.redirect as string) || '/admin/dashboard'
+      // 只恢复已注册的后台页面，避免跳到空白页或返回登录页。
+      const rawRedirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+      const target = rawRedirect.startsWith('/admin/') ? router.resolve(rawRedirect).matched.at(-1) : undefined
+      const redirect = target?.path.startsWith('/admin/') && target.path !== '/admin/login'
+        ? rawRedirect
+        : '/admin/dashboard'
       router.push(redirect)
     } else {
       ElMessage.error(data.message || '登录失败')
