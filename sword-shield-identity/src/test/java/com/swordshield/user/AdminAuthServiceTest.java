@@ -121,8 +121,11 @@ public class AdminAuthServiceTest {
         Assertions.assertNotNull(loginRes.csrfToken());
 
         // 2. GET 校验无需 CSRF Token
+        Mockito.clearInvocations(redis);
         Map<String, Object> getRes = service.validateSession(loginRes.sessionId(), "GET", null, null, true);
         Assertions.assertEquals("1", getRes.get("adminId"));
+        Mockito.verify(redis).expire("ss:admin:session:" + loginRes.sessionId(), Duration.ofHours(8));
+        Mockito.verify(redis).expire("ss:admin:sessions:1", Duration.ofHours(24));
 
         // 3. POST 缺少/错误 CSRF Token 拒绝
         Assertions.assertThrows(ForbiddenException.class, () ->

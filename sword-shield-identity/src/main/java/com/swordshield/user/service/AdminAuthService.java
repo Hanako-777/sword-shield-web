@@ -135,8 +135,9 @@ public class AdminAuthService {
             throw new DisabledAdminSessionException();
         }
 
-        // 滑动续期 8 小时
+        // 同步续期反向索引，避免批量撤销时找不到仍然有效的会话。
         redis.expire(sessionKey(sessionId), SESSION_TTL);
+        redis.expire(userSessionsKey(admin.getId()), USER_SESSIONS_INDEX_TTL);
         return toProfile(admin, record.csrfToken());
     }
 
