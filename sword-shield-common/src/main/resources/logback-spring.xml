@@ -3,7 +3,7 @@
     <springProperty scope="context" name="application.name" source="spring.application.name"/>
     <springProperty scope="context" name="logstash.destination" source="logstash.destination" defaultValue="localhost:15000"/>
     <property name="LOG_HOME" value="./logs"/>
-    <property name="LOG_PATTERN" value="%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{50} [trace_id:%X{trace_id:-%X{traceId}}] - %msg%n"/>
+    <property name="LOG_PATTERN" value="%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{50} [trace_id:%X{traceId}] - %msg%n"/>
 
     <!-- Console Appender -->
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">

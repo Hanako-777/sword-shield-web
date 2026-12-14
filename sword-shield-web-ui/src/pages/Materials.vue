@@ -48,14 +48,14 @@ const size = ref(10)
 async function load(page = 1) {
   try {
     const { data } = await api.get('/content/materials', { params: { page: page - 1, size: size.value } })
-    if (data.code === 0) { materials.value = data.data.items; total.value = data.data.total }
+    materials.value = data.items; total.value = data.total
   } catch { ElMessage.error('加载失败，请稍后重试') }
 }
 
 async function copyLink(row: any) {
   try {
     const pres = await api.get('/file/presigned', { params: { objectName: row.objectName, expireSeconds: 300 } })
-    await navigator.clipboard.writeText(pres.data.data)
+    await navigator.clipboard.writeText(pres.data)
     ElMessage.success('下载链接已复制')
   } catch { ElMessage.error('获取链接失败') }
 }

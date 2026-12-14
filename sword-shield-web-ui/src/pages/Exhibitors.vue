@@ -55,10 +55,8 @@ const size = ref(12)
 async function load(page = 1) {
   try {
     const { data } = await api.get('/content/exhibitors', { params: { page: page - 1, size: size.value } })
-    if (data.code === 0) {
-      exhibitors.value = data.data.items
-      total.value = data.data.total
-    } else ElMessage.error(data.message || '加载失败')
+    exhibitors.value = data.items
+    total.value = data.total
   } catch { ElMessage.error('加载失败，请稍后重试') }
 }
 

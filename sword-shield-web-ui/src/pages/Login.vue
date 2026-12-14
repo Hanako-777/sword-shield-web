@@ -57,12 +57,12 @@
  * - 登录成功后根据 query `redirect` 跳回原页面。
  *
  * 依赖接口：
- * - POST `/user/login`
- * - GET `/user/profile`（用于补齐头像/昵称）
+ * - POST `/user/auth/login`
  */
 import { reactive, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import api from '../api'
+import api, { saveLogin } from '../api'
+import type { components } from '../generated/openapi'
 import { ElMessage } from 'element-plus'
 
 const router = useRouter()
@@ -78,41 +78,13 @@ async function login() {
   
   loading.value = true
   try {
-    const { data } = await api.post('/user/login', form)
-    if (data.code === 0) {
-      localStorage.setItem('token', data.data.token)
-      localStorage.setItem('userId', data.data.userId)
-      localStorage.setItem('username', form.username)
-      
-      // Fetch user profile to get avatar and other info
-      try {
-        const profileRes = await api.get('/user/profile', {
-          params: { id: data.data.userId }
-        })
-        if (profileRes.data.code === 0 && profileRes.data.data) {
-          const user = profileRes.data.data
-          if (user.avatarUrl) {
-            localStorage.setItem('userAvatar', user.avatarUrl)
-          }
-          if (user.nickname) {
-            localStorage.setItem('username', user.nickname)
-          }
-        }
-      } catch (error) {
-        console.warn('Failed to fetch user profile:', error)
-      }
-      
-      // Dispatch custom event to notify App.vue
-      window.dispatchEvent(new Event('user-login'))
-      
-      ElMessage.success('登录成功')
-      const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
-      router.push(redirect)
-    } else {
-      ElMessage.error(data.message || '登录失败')
-    }
+    const { data } = await api.post<components['schemas']['LoginResponse']>('/user/auth/login', form)
+    saveLogin(data)
+    ElMessage.success('登录成功')
+    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
+    router.push(redirect)
   } catch (error) {
-    ElMessage.error('登录失败，请稍后重试')
+    ElMessage.error(error instanceof Error ? error.message : '请求失败，请稍后重试')
   } finally {
     loading.value = false
   }

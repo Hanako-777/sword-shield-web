@@ -1,5 +1,8 @@
 package com.swordshield.activity.service;
 
+import com.swordshield.common.BusinessException;
+import com.swordshield.common.ErrorCode;
+
 import com.swordshield.activity.domain.Activity;
 import com.swordshield.activity.domain.ActivityRegistration;
 import com.swordshield.activity.repository.ActivityRegistrationRepository;
@@ -99,7 +102,7 @@ public class ActivityService {
             regRepo.flush();
         } catch (DataIntegrityViolationException e) {
             if (regRepo.findByActivityIdAndUserId(activityId, userId).isPresent()) {
-                throw new IllegalArgumentException("您已报名该活动，无需重复报名");
+                throw new BusinessException(ErrorCode.ALREADY_REGISTERED);
             }
             throw e;
         }

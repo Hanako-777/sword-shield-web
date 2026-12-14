@@ -1,6 +1,5 @@
 package com.swordshield.gateway.config;
 
-import com.swordshield.common.Response;
 import com.swordshield.common.ErrorCode;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -9,8 +8,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
@@ -33,12 +30,10 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
 
 /**
  * 网关安全配置类
@@ -55,10 +50,10 @@ public class SecurityConfig {
             "/api/content/media", "/api/content/media/item", "/api/content/media/by-article"
     };
 
-    private final ObjectMapper objectMapper;
+    private final GatewayErrorWebExceptionHandler errors;
 
-    public SecurityConfig(ObjectMapper objectMapper) {
-        this.objectMapper = objectMapper;
+    public SecurityConfig(GatewayErrorWebExceptionHandler errors) {
+        this.errors = errors;
     }
 
     /** 后台业务请求使用 Identity 会话，后台认证端点由 Identity 直接处理。 */
@@ -84,14 +79,16 @@ public class SecurityConfig {
         adminAuthentication.setAuthenticationFailureHandler((filterExchange, failure) -> {
             var exchange = filterExchange.getExchange();
             if (failure instanceof AdminSessionAuthentication.SessionForbiddenException forbidden) {
-                return writeForbidden(exchange, forbidden.reason());
+                return errors.writeProblem(exchange, forbidden.reason().problem());
             }
-            return jsonAuthEntryPoint().commence(exchange, failure);
+            return errors.writeProblem(exchange, ErrorCode.ADMIN_SESSION_INVALID.problem());
         });
 
         // Identity 按原始请求方法校验 CSRF，网关只使用它确认的身份。
         return apiSecurity(http)
                 .securityMatcher(adminPaths)
+                .exceptionHandling(errorsConfig -> errorsConfig.authenticationEntryPoint(
+                        (exchange, failure) -> errors.writeProblem(exchange, ErrorCode.ADMIN_SESSION_INVALID.problem())))
                 .addFilterAt(adminAuthentication, SecurityWebFiltersOrder.AUTHENTICATION)
                 .authorizeExchange(exchanges -> exchanges
                         .matchers(identityEndpoints).permitAll()
@@ -189,48 +186,11 @@ public class SecurityConfig {
      * @return 认证入口点处理器
      */
     private ServerAuthenticationEntryPoint jsonAuthEntryPoint() {
-        return (exchange, ex) -> writeJson(exchange, HttpStatus.UNAUTHORIZED, Response.error(ErrorCode.UNAUTHORIZED, "未登录，请先登录"));
+        return (exchange, ex) -> errors.writeProblem(exchange, ErrorCode.UNAUTHORIZED.problem());
     }
 
-    /**
-     * 创建JSON访问拒绝处理器
-     * 当用户无权限访问时返回JSON格式的错误响应
-     *
-     * @return 访问拒绝处理器
-     */
+    /** 访问控制拒绝只表达本次操作无权执行。 */
     private ServerAccessDeniedHandler jsonAccessDeniedHandler() {
-        return (exchange, ex) -> writeForbidden(exchange, null);
-    }
-
-    /** 生成禁止访问响应，并在会话校验提供原因时交给管理端处理。 */
-    private Mono<Void> writeForbidden(ServerWebExchange exchange, String reason) {
-        var body = Response.<Map<String, String>>error(ErrorCode.FORBIDDEN, "无权限访问");
-        if (reason != null) {
-            body.setData(Map.of("reason", reason));
-        }
-        return writeJson(exchange, HttpStatus.FORBIDDEN, body);
-    }
-
-    /**
-     * 将对象写入响应
-     * 将指定对象序列化为JSON并写入HTTP响应
-     *
-     * @param exchange 服务器Web交换对象
-     * @param status HTTP状态码
-     * @param body 响应体对象
-     * @return Mono<Void> 异步操作结果
-     */
-    private Mono<Void> writeJson(ServerWebExchange exchange, HttpStatus status, Object body) {
-        byte[] bytes;
-        try {
-            bytes = objectMapper.writeValueAsBytes(body);
-        } catch (Exception e) {
-            exchange.getResponse().setStatusCode(status);
-            return exchange.getResponse().setComplete();
-        }
-        exchange.getResponse().setStatusCode(status);
-        exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
-        exchange.getResponse().getHeaders().setContentLength(bytes.length);
-        return exchange.getResponse().writeWith(Mono.just(exchange.getResponse().bufferFactory().wrap(bytes)));
+        return (exchange, ex) -> errors.writeProblem(exchange, ErrorCode.PERMISSION_DENIED.problem());
     }
 }

@@ -124,6 +124,7 @@
 </template>
 
 <script setup lang="ts">
+import { ElMessage } from 'element-plus'
 /**
  * 活动列表页面 / 组件。
  *
@@ -540,18 +541,18 @@ async function fetchList() {
         orderBy: orderBy.value
       }
     })
-    if (data.code === 0) {
-      items.value = data.data.items
-      total.value = data.data.total
-      await nextTick()
-      if (orderBy.value === 'time') {
-        if (!hasAutoScrolled) {
-          await autoLocateInitial()
-        } else {
-          syncFocusedByScroll()
-        }
+    items.value = data.items
+    total.value = data.total
+    await nextTick()
+    if (orderBy.value === 'time') {
+      if (!hasAutoScrolled) {
+        await autoLocateInitial()
+      } else {
+        syncFocusedByScroll()
       }
     }
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '加载失败，请稍后重试')
   } finally {
     loading.value = false
   }

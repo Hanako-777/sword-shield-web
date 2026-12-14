@@ -373,8 +373,7 @@ async function load() {
   error.value = null
   try {
     const { data } = await api.get('/activity/detail', { params: { id: route.params.id } })
-    if (data.code !== 0) throw new Error(data.message || '加载失败')
-    item.value = data.data
+    item.value = data
     if (!item.value?.liveUrl && !item.value?.replayUrl) {
       throw new Error('未配置直播/回放地址')
     }

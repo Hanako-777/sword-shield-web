@@ -1,7 +1,6 @@
 package com.swordshield.file.controller;
 
 import com.swordshield.common.AuthUtils;
-import com.swordshield.common.Response;
 import com.swordshield.api.file.AssetFileDto;
 import com.swordshield.file.service.FileService;
 import org.springframework.http.MediaType;
@@ -23,7 +22,7 @@ public class FileController {
 
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "上传文件", description = "需携带 JWT，支持 multipart 文件上传")
-    public Response<AssetFileDto> upload(
+    public AssetFileDto upload(
                                       @Parameter(in = ParameterIn.HEADER, name = "Authorization", description = "Bearer {token}", required = true)
                                       @RequestHeader(name = "Authorization", required = false) String authorization,
                                       @RequestHeader(name = "X-User-Id", required = false) String userIdHeader,
@@ -39,13 +38,13 @@ public class FileController {
         String objectName = UUID.randomUUID().toString() + extension;
         
         AssetFileDto meta = service.putObject(objectName, originalFilename, file.getContentType(), file.getSize(), file.getInputStream(), userId);
-        return Response.ok(meta);
+        return meta;
     }
 
     @GetMapping("/presigned")
     @Operation(summary = "获取预签名下载链接", description = "生成短期可访问链接")
-    public Response<String> presigned(@RequestParam String objectName, @RequestParam(defaultValue = "300") int expireSeconds) throws Exception {
-        return Response.ok(service.presignedGet(objectName, expireSeconds));
+    public String presigned(@RequestParam String objectName, @RequestParam(defaultValue = "300") int expireSeconds) throws Exception {
+        return service.presignedGet(objectName, expireSeconds);
     }
 
     /** 本地存储模式下的文件直读；生产切 MinIO 时由预签名地址替代。 */

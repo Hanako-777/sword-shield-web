@@ -167,9 +167,7 @@ async function ensureThumbUrls(list: any[]) {
     targets.map(async (item) => {
       const objectName = resolveObjectName(item)
       const { data } = await api.get('/file/presigned', { params: { objectName, expireSeconds: 600 } })
-      if (data.code === 0 && data.data) {
-        thumbUrlMap.value[String(item.id)] = data.data
-      }
+      thumbUrlMap.value[String(item.id)] = data
     })
   )
 }
@@ -181,20 +179,17 @@ async function loadMedia(page = 1) {
       page: page - 1,
       size: pageSize.value
     }
-    
+
     if (filterType.value) {
       params.type = filterType.value
     }
-    
+
     const { data } = await api.get('/content/media', { params })
-    
-    if (data.code === 0) {
-      items.value = data.data.items
-      total.value = data.data.total
-      ensureThumbUrls(items.value)
-    }
+    items.value = data.items
+    total.value = data.total
+    ensureThumbUrls(items.value)
   } catch (error) {
-    ElMessage.error('加载失败，请稍后重试')
+    ElMessage.error(error instanceof Error ? error.message : '加载失败，请稍后重试')
   } finally {
     loading.value = false
   }
@@ -217,14 +212,10 @@ async function openPreview(item: any) {
     }
 
     const { data } = await api.get('/file/presigned', { params: { objectName, expireSeconds: 600 } })
-    if (data.code === 0 && data.data) {
-      previewUrl.value = data.data
-      previewVisible.value = true
-    } else {
-      ElMessage.error(data.message || '获取预览链接失败')
-    }
+    previewUrl.value = data
+    previewVisible.value = true
   } catch (error) {
-    ElMessage.error('获取预览链接失败')
+    ElMessage.error(error instanceof Error ? error.message : '获取预览链接失败')
   }
 }
 

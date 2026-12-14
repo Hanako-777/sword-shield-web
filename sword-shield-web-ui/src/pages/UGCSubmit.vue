@@ -73,11 +73,9 @@ async function onFile(e: Event) {
   fd.append('file', file)
   try {
     const { data } = await api.post('/file/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
-    if (data.code === 0) {
-      const pres = await api.get('/file/presigned', { params: { objectName: data.data.objectName } })
-      form.value.coverUrl = pres.data.data
-      ElMessage.success('上传成功')
-    }
+    const pres = await api.get('/file/presigned', { params: { objectName: data.objectName } })
+    form.value.coverUrl = pres.data
+    ElMessage.success('上传成功')
   } catch { ElMessage.error('上传失败，请稍后重试') }
 }
 
@@ -87,13 +85,9 @@ async function submit() {
   }
   submitting.value = true
   try {
-    const { data } = await api.post('/content/article/submit', { ...form.value, category: 'UGC' })
-    if (data.code === 0) {
-      ElMessage.success('提交成功，待审核')
-      form.value = { title: '', summary: '', body: '', coverUrl: '' }
-    } else {
-      ElMessage.error(data.message || '提交失败')
-    }
+    await api.post('/content/article/submit', { ...form.value, category: 'UGC' })
+    ElMessage.success('提交成功，待审核')
+    form.value = { title: '', summary: '', body: '', coverUrl: '' }
   } catch { ElMessage.error('提交失败，请稍后重试') }
   finally { submitting.value = false }
 }

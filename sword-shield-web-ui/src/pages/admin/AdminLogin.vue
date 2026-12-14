@@ -55,7 +55,7 @@
  */
 import { reactive, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import adminApi, { adminSession } from '../../adminApi'
+import adminApi, { adminSession, type AdminSession } from '../../adminApi'
 import { ElMessage } from 'element-plus'
 
 const router = useRouter()
@@ -68,25 +68,21 @@ async function login() {
     ElMessage.warning('请输入用户名和密码')
     return
   }
-  
+
   loading.value = true
   try {
-    const { data } = await adminApi.post('/admin/auth/login', form)
-    if (data.code === 0) {
-      adminSession.value = data.data
-      ElMessage.success('登录成功')
-      // 只恢复已注册的后台页面，避免跳到空白页或返回登录页。
-      const rawRedirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
-      const target = rawRedirect.startsWith('/admin/') ? router.resolve(rawRedirect).matched.at(-1) : undefined
-      const redirect = target?.path.startsWith('/admin/') && target.path !== '/admin/login'
-        ? rawRedirect
-        : '/admin/dashboard'
-      router.push(redirect)
-    } else {
-      ElMessage.error(data.message || '登录失败')
-    }
+    const { data } = await adminApi.post<AdminSession>('/admin/auth/login', form)
+    adminSession.value = data
+    ElMessage.success('登录成功')
+    // 只恢复已注册的后台页面，避免跳到空白页或返回登录页。
+    const rawRedirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+    const target = rawRedirect.startsWith('/admin/') ? router.resolve(rawRedirect).matched.at(-1) : undefined
+    const redirect = target?.path.startsWith('/admin/') && target.path !== '/admin/login'
+      ? rawRedirect
+      : '/admin/dashboard'
+    router.push(redirect)
   } catch (error) {
-    ElMessage.error('登录失败，请稍后重试')
+    ElMessage.error(error instanceof Error ? error.message : '登录失败，请稍后重试')
   } finally {
     loading.value = false
   }

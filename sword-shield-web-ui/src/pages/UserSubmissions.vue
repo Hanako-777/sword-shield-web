@@ -51,6 +51,7 @@
 </template>
 
 <script setup lang="ts">
+import { ElMessage } from 'element-plus'
 /**
  * 用户投稿列表页（UGC）。
  *
@@ -126,13 +127,10 @@ async function fetchList() {
         category: 'UGC'
       }
     })
-    if (data.code === 0) {
-      items.value = data.data.items
-      total.value = data.data.total
-    } else {
-      items.value = []
-      total.value = 0
-    }
+    items.value = data.items
+    total.value = data.total
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '加载失败，请稍后重试')
   } finally {
     loading.value = false
   }

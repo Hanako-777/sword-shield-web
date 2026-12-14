@@ -208,13 +208,9 @@ async function loadActivities() {
   loading.value = true
   try {
     const { data } = await adminApi.get('/admin/activities')
-    if (data.code === 0) {
-      activities.value = data.data
-    } else {
-      ElMessage.error(data.message || '加载活动列表失败')
-    }
+    activities.value = data
   } catch (error: any) {
-    ElMessage.error(error.response?.data?.message || '加载活动列表失败')
+    ElMessage.error(error?.message || '加载活动列表失败')
   } finally {
     loading.value = false
   }
@@ -268,7 +264,7 @@ async function submitForm() {
     ElMessage.warning('请选择开始时间和结束时间')
     return
   }
-  
+
   submitting.value = true
   try {
     const payload = {
@@ -284,28 +280,20 @@ async function submitForm() {
       startTime: new Date(form.value.startTime).toISOString(),
       endTime: new Date(form.value.endTime).toISOString()
     }
-    
+
     if (isEdit.value) {
-      const { data } = await adminApi.put(`/admin/activities/${form.value.id}`, payload)
-      if (data.code === 0) {
-        ElMessage.success('活动更新成功')
-        dialogVisible.value = false
-        loadActivities()
-      } else {
-        ElMessage.error(data.message || '活动更新失败')
-      }
+      await adminApi.put(`/admin/activities/${form.value.id}`, payload)
+      ElMessage.success('活动更新成功')
+      dialogVisible.value = false
+      loadActivities()
     } else {
-      const { data } = await adminApi.post('/admin/activities', payload)
-      if (data.code === 0) {
-        ElMessage.success('活动创建成功')
-        dialogVisible.value = false
-        loadActivities()
-      } else {
-        ElMessage.error(data.message || '活动创建失败')
-      }
+      await adminApi.post('/admin/activities', payload)
+      ElMessage.success('活动创建成功')
+      dialogVisible.value = false
+      loadActivities()
     }
   } catch (error: any) {
-    ElMessage.error(error.response?.data?.message || '操作失败')
+    ElMessage.error(error?.message || '操作失败')
   } finally {
     submitting.value = false
   }
@@ -318,18 +306,13 @@ async function deleteActivity(activity: Activity) {
       cancelButtonText: '取消',
       type: 'warning'
     })
-    
-    const { data } = await adminApi.delete(`/admin/activities/${activity.id}`)
-    
-    if (data.code === 0) {
-      ElMessage.success('活动删除成功')
-      loadActivities()
-    } else {
-      ElMessage.error(data.message || '活动删除失败')
-    }
+
+    await adminApi.delete(`/admin/activities/${activity.id}`)
+    ElMessage.success('活动删除成功')
+    loadActivities()
   } catch (error: any) {
     if (error !== 'cancel') {
-      ElMessage.error(error.response?.data?.message || '活动删除失败')
+      ElMessage.error(error?.message || '活动删除失败')
     }
   }
 }

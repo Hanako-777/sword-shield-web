@@ -1,3 +1,6 @@
+import { ApiError } from './http'
+import { ErrorCode } from './generated/openapi'
+import type { AdminSession } from './adminApi'
 /**
  * 前端路由与鉴权守卫。
  *
@@ -125,18 +128,21 @@ function adminLoginRoute(redirect: string) {
   return { path: '/admin/login', query: { redirect } }
 }
 
-adminApi.interceptors.response.use((response) => {
-  // 普通 403 只拒绝当前操作，账号禁用时才需要结束已登录的会话。
-  const { code, data } = response.data
-  const sessionEnded = code === 401 || (code === 403 && data?.reason === 'ADMIN_ACCOUNT_DISABLED')
-  if (sessionEnded && adminSession.value) {
+/** 普通 403 和网络异常都不应清除后台身份。 */
+function adminSessionEnded(error: unknown) {
+  return error instanceof ApiError && (error.code === ErrorCode.ADMIN_SESSION_INVALID
+    || error.code === ErrorCode.ACCOUNT_DISABLED)
+}
+
+adminApi.interceptors.response.use(undefined, (error: unknown) => {
+  if (adminSessionEnded(error) && adminSession.value) {
     adminSession.value = null
     const current = router.currentRoute.value
     if (current.path.startsWith('/admin/') && current.path !== '/admin/login') {
       void router.replace(adminLoginRoute(current.fullPath))
     }
   }
-  return response
+  throw error
 })
 
 router.beforeEach(async (to) => {
@@ -145,18 +151,14 @@ router.beforeEach(async (to) => {
 
     // 刷新或打开后台深链接时，使用浏览器携带的会话 Cookie 恢复身份。
     try {
-      const { data } = await adminApi.get('/admin/auth/me')
-      if (data.code === 0) {
-        adminSession.value = data.data
-        return
-      }
-      if (data.code !== 401 && data.code !== 403) {
-        ElMessage.error(data.message || '无法恢复后台登录，请稍后重试')
-      }
-    } catch {
-      ElMessage.error('无法恢复后台登录，请稍后重试')
+      const { data } = await adminApi.get<AdminSession>('/admin/auth/me')
+      adminSession.value = data
+      return
+    } catch (error) {
+      if (adminSessionEnded(error)) return adminLoginRoute(to.fullPath)
+      ElMessage.error(error instanceof ApiError ? error.message : '无法恢复后台登录，请稍后重试')
+      return false
     }
-    return adminLoginRoute(to.fullPath)
   }
 
   const isPublic = to.matched.some((record) => record.meta.public)

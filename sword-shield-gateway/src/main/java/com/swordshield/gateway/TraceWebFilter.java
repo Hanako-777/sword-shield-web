@@ -4,12 +4,10 @@ import com.swordshield.common.TraceUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
-import org.springframework.cloud.gateway.filter.GatewayFilterChain;
-import org.springframework.cloud.gateway.filter.GlobalFilter;
-import org.springframework.core.Ordered;
+import org.springframework.web.server.WebFilterChain;
+import org.springframework.web.server.WebFilter;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
-import org.springframework.util.StringUtils;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
@@ -18,11 +16,11 @@ import reactor.core.publisher.Mono;
  * 负责在网关层面处理请求的链路追踪，包括生成traceId、记录请求日志、设置响应头等
  */
 @Component
-@Order(-100)
-public class TraceGlobalFilter implements GlobalFilter, Ordered {
-    private static final Logger log = LoggerFactory.getLogger(TraceGlobalFilter.class);
+// 在 Spring Security 拒绝请求之前注册响应回调，覆盖未匹配路由的请求。
+@Order(-101)
+public class TraceWebFilter implements WebFilter {
+    private static final Logger log = LoggerFactory.getLogger(TraceWebFilter.class);
 
-    private static final String EXCHANGE_BEFORE_COMMIT_ATTR = "ss.trace.beforeCommit";
 
     private final GatewayTraceContext traceContext;
 
@@ -30,7 +28,7 @@ public class TraceGlobalFilter implements GlobalFilter, Ordered {
      * 构造函数
      * @param traceContext 链路追踪上下文
      */
-    public TraceGlobalFilter(GatewayTraceContext traceContext) {
+    public TraceWebFilter(GatewayTraceContext traceContext) {
         this.traceContext = traceContext;
     }
 
@@ -41,34 +39,21 @@ public class TraceGlobalFilter implements GlobalFilter, Ordered {
      * @return Mono<Void> 异步处理结果
      */
     @Override
-    public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
+    public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         long startNanos = System.nanoTime();
         String method = exchange.getRequest().getMethod() == null ? "?" : exchange.getRequest().getMethod().name();
         String path = exchange.getRequest().getURI().getRawPath();
 
-        // 注册响应提交前的回调，用于设置traceId响应头
-        registerBeforeCommitOnce(exchange);
-        return chain.filter(exchange)
-                .doFinally(signalType -> logAccess(exchange, startNanos, method, path));
-    }
-
-    /**
-     * 注册响应提交前的回调函数，确保只注册一次
-     * 用于在响应提交前将traceId添加到响应头中
-     * @param exchange 服务器Web交换对象
-     */
-    private void registerBeforeCommitOnce(ServerWebExchange exchange) {
-        if (exchange.getAttribute(EXCHANGE_BEFORE_COMMIT_ATTR) != null) {
-            return;
-        }
-        exchange.getAttributes().put(EXCHANGE_BEFORE_COMMIT_ATTR, Boolean.TRUE);
+        // 1. 一次请求只使用同一个追踪上下文，异步结束时线程可能已经切换。
+        GatewayTraceContext.TraceInfo trace = traceContext.ensureTraceInfo(exchange);
         exchange.getResponse().beforeCommit(() -> {
-            GatewayTraceContext.TraceInfo traceInfo = traceContext.ensureTraceInfo(exchange);
-            if (traceInfo != null && StringUtils.hasText(traceInfo.traceId())) {
-                exchange.getResponse().getHeaders().set(TraceUtils.TRACE_ID_HEADER, traceInfo.traceId());
-            }
+            exchange.getResponse().getHeaders().set(TraceUtils.TRACE_ID_HEADER, trace.traceId());
             return Mono.empty();
         });
+
+        // 2. 无论路由转发还是安全链拒绝，都在结束时记录同一 ID。
+        return chain.filter(exchange)
+                .doFinally(signalType -> logAccess(exchange, startNanos, method, path, trace));
     }
 
     /**
@@ -78,12 +63,10 @@ public class TraceGlobalFilter implements GlobalFilter, Ordered {
      * @param startNanos 请求开始时间（纳秒）
      * @param method HTTP请求方法
      * @param path 请求路径
+     * @param traceInfo 进入安全链之前取得的追踪信息
      */
-    private void logAccess(ServerWebExchange exchange, long startNanos, String method, String path) {
-        GatewayTraceContext.TraceInfo traceInfo = traceContext.ensureTraceInfo(exchange);
-        if (traceInfo == null || !StringUtils.hasText(traceInfo.traceId())) {
-            return;
-        }
+    private void logAccess(ServerWebExchange exchange, long startNanos, String method, String path,
+                           GatewayTraceContext.TraceInfo traceInfo) {
         // 设置MDC上下文，用于日志输出中的traceId
         MDC.put(TraceUtils.TRACE_ID_MDC_KEY, traceInfo.traceId());
         MDC.put(TraceUtils.OTEL_TRACE_ID_MDC_KEY, traceInfo.traceId());
@@ -96,10 +79,5 @@ public class TraceGlobalFilter implements GlobalFilter, Ordered {
             MDC.remove(TraceUtils.TRACE_ID_MDC_KEY);
             MDC.remove(TraceUtils.OTEL_TRACE_ID_MDC_KEY);
         }
-    }
-
-    @Override
-    public int getOrder() {
-        return -100;
     }
 }

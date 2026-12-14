@@ -1,5 +1,8 @@
 package com.swordshield.user.service;
 
+import com.swordshield.common.BusinessException;
+import com.swordshield.common.ErrorCode;
+
 import com.swordshield.common.JwtUtil;
 import com.swordshield.user.domain.User;
 import com.swordshield.user.dto.LoginResponse;
@@ -28,15 +31,13 @@ public class UserService {
         this.loginSecurityService = loginSecurityService;
     }
 
-    public void register(String username, String password, String confirmPassword) {
-        if (username == null || password == null || confirmPassword == null) {
-            throw new IllegalArgumentException("用户名和密码不能为空");
-        }
+    /** 由入口校验用户名与密码，保存账号后直接返回登录摘要。 */
+    public LoginResponse register(String username, String password, String confirmPassword) {
         if (!password.equals(confirmPassword)) {
             throw new IllegalArgumentException("两次输入的密码不一致");
         }
         repo.findByUsername(username).ifPresent(u -> {
-            throw new IllegalArgumentException("用户名已存在，请换一个用户名");
+            throw new BusinessException(ErrorCode.USERNAME_EXISTS);
         });
         User u = new User();
         u.setUsername(username);
@@ -45,46 +46,43 @@ public class UserService {
         u.setStatus(1);  // 1 = 正常状态
         u.setCreatedAt(Instant.now());
         u.setUpdatedAt(Instant.now());
-        repo.save(u);
+        return issueAccessToken(repo.save(u));
     }
 
+    /** 复用已加载的用户，避免前端登录后再查一次资料。 */
+    private LoginResponse issueAccessToken(User user) {
+        String userId = user.getId().toString();
+        return new LoginResponse(JwtUtil.generateToken(userId), new LoginResponse.UserSummary(
+                userId, user.getUsername(), user.getNickname(), user.getAvatarUrl()));
+    }
+
+    /** 校验登录凭证，成功签发 AT，凭证错误计入登录失败次数。 */
     public LoginResponse login(String username, String password, String clientIp) {
         loginSecurityService.beforeLogin(username, clientIp);
 
         try {
-            if (username == null || username.isBlank() || password == null || password.isBlank()) {
-                throw new IllegalArgumentException("用户名或密码错误");
-            }
-
             User u = repo.findByUsername(username).orElseThrow(() ->
-                new IllegalArgumentException("用户名或密码错误"));
+                    new BusinessException(ErrorCode.INVALID_CREDENTIALS));
             if (!encoder.matches(password, u.getPasswordHash())) {
-                throw new IllegalArgumentException("用户名或密码错误");
+                throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
             }
 
-            String token = JwtUtil.generateToken(String.valueOf(u.getId()));
-            LoginResponse res = new LoginResponse();
-            res.setToken(token);
-            res.setUserId(String.valueOf(u.getId()));
-
+            LoginResponse session = issueAccessToken(u);
             loginSecurityService.onLoginSuccess(username);
-            return res;
-        } catch (IllegalArgumentException e) {
+            return session;
+        } catch (BusinessException e) {
             loginSecurityService.onLoginFailure(username, clientIp);
             throw e;
         }
     }
 
     public UserProfileDto getProfile(Long id) {
-        User u = repo.findById(id).orElseThrow(() -> new IllegalArgumentException("用户不存在"));
+        User u = repo.findById(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         return toProfileDto(u);
     }
 
-    public UserProfileDto updateProfile(UpdateUserProfileRequest req) {
-        if (req == null || req.getId() == null) {
-            throw new IllegalArgumentException("用户ID不能为空");
-        }
-        User u = repo.findById(req.getId()).orElseThrow(() -> new IllegalArgumentException("用户不存在"));
+    public UserProfileDto updateProfile(Long id, UpdateUserProfileRequest req) {
+        User u = repo.findById(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         u.setNickname(req.getNickname());
         u.setGender(req.getGender());
         u.setPhone(req.getPhone());
@@ -96,7 +94,7 @@ public class UserService {
 
     private UserProfileDto toProfileDto(User u) {
         UserProfileDto dto = new UserProfileDto();
-        dto.setId(u.getId());
+        dto.setUserId(u.getId().toString());
         dto.setUsername(u.getUsername());
         dto.setNickname(u.getNickname());
         dto.setGender(u.getGender());

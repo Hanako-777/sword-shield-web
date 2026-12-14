@@ -247,30 +247,27 @@ async function submitMedia() {
     ElMessage.warning('请输入标题')
     return
   }
-  
+
   if (!selectedFile.value) {
     ElMessage.warning('请选择文件')
     return
   }
 
   uploading.value = true
-  
+
   try {
     // Step 1: Upload file
     const formData = new FormData()
     formData.append('file', selectedFile.value)
-    
+
     const uploadRes = await adminApi.post('/admin/file/upload', formData, {
       headers: { 'Content-Type': 'multipart/form-data' }
     })
+
     
-    if (uploadRes.data.code !== 0) {
-      ElMessage.error(uploadRes.data.message || '文件上传失败')
-      return
-    }
-    
-    uploadedObjectName = uploadRes.data.data.objectName
-    
+
+    uploadedObjectName = uploadRes.data.objectName
+
     // Step 2: Create media record
     const mediaData = {
       title: form.title,
@@ -280,16 +277,11 @@ async function submitMedia() {
       coverUrl: form.coverUrl,
       articleId: form.articleId
     }
-    
-    const { data } = await adminApi.post('/content/media', mediaData)
-    
-    if (data.code === 0) {
-      ElMessage.success('媒体发布成功！')
-      resetForm()
-      loadMedia(1)
-    } else {
-      ElMessage.error(data.message || '发布失败')
-    }
+
+    await adminApi.post('/content/media', mediaData)
+    ElMessage.success('媒体发布成功！')
+    resetForm()
+    loadMedia(1)
   } catch (error) {
     console.error(error)
     ElMessage.error('操作失败，请稍后重试')
@@ -318,19 +310,16 @@ async function loadMedia(page = 1) {
       page: page - 1,
       size: pageSize.value
     }
-    
+
     if (filterType.value) {
       params.type = filterType.value
     }
-    
+
     const { data } = await adminApi.get('/content/media', { params })
-    
-    if (data.code === 0) {
-      mediaList.value = data.data.items
-      total.value = data.data.total
-    }
+    mediaList.value = data.items
+    total.value = data.total
   } catch (error) {
-    ElMessage.error('加载失败')
+    ElMessage.error(error instanceof Error ? error.message : '加载失败')
   } finally {
     loading.value = false
   }
@@ -341,9 +330,7 @@ async function loadArticles() {
     const { data } = await adminApi.get('/content/articles', {
       params: { page: 0, size: 100 }
     })
-    if (data.code === 0) {
-      articles.value = data.data.items
-    }
+    articles.value = data.items
   } catch (error) {
     console.error('Failed to load articles', error)
   }
@@ -362,14 +349,12 @@ async function previewMedia(row: any) {
         expireSeconds: 600
       }
     })
-    
-    if (data.code === 0) {
-      previewUrl.value = data.data
-      currentMedia.value = row
-      previewVisible.value = true
-    }
+
+    previewUrl.value = data
+    currentMedia.value = row
+    previewVisible.value = true
   } catch (error) {
-    ElMessage.error('获取预览链接失败')
+    ElMessage.error(error instanceof Error ? error.message : '获取预览链接失败')
   }
 }
 
@@ -385,17 +370,12 @@ async function deleteMedia(row: any) {
       }
     )
 
-    const { data } = await adminApi.delete(`/content/media/${row.id}`)
-
-    if (data.code === 0) {
-      ElMessage.success('媒体删除成功')
-      loadMedia(1)
-    } else {
-      ElMessage.error(data.message || '媒体删除失败')
-    }
+    await adminApi.delete(`/content/media/${row.id}`)
+    ElMessage.success('媒体删除成功')
+    loadMedia(1)
   } catch (error: any) {
     if (error !== 'cancel') {
-      ElMessage.error(error.response?.data?.message || '媒体删除失败')
+      ElMessage.error(error?.message || '媒体删除失败')
     }
   }
 }

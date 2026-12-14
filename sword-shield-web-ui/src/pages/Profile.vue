@@ -95,7 +95,6 @@ import api from '../api'
 import { ElMessage } from 'element-plus'
 
 const form = reactive<any>({ 
-  id: null, 
   username: '', 
   nickname: '', 
   gender: '保密', 
@@ -114,21 +113,19 @@ function triggerUpload() {
 async function load() {
   const userId = localStorage.getItem('userId')
   if (!userId) return
-  
+
   try {
-    const { data } = await api.get('/user/profile', { params: { id: userId } })
-    if (data.code === 0) {
-      Object.assign(form, data.data)
-      // Update localStorage with latest info
-      if (data.data.nickname) {
-        localStorage.setItem('username', data.data.nickname)
-      }
-      if (data.data.avatarUrl) {
-        localStorage.setItem('userAvatar', data.data.avatarUrl)
-      }
+    const { data } = await api.get('/user/profile')
+    Object.assign(form, data)
+    // Update localStorage with latest info
+    if (data.nickname) {
+      localStorage.setItem('username', data.nickname)
+    }
+    if (data.avatarUrl) {
+      localStorage.setItem('userAvatar', data.avatarUrl)
     }
   } catch (error) {
-    ElMessage.error('加载用户信息失败')
+    ElMessage.error(error instanceof Error ? error.message : '加载用户信息失败')
   }
 }
 
@@ -137,44 +134,39 @@ async function save() {
     ElMessage.warning('请输入昵称')
     return
   }
-  
+
   // Validate phone number if provided
   if (form.phone && !/^1[3-9]\d{9}$/.test(form.phone)) {
     ElMessage.warning('请输入正确的手机号码')
     return
   }
-  
+
   // Validate email if provided
   if (form.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) {
     ElMessage.warning('请输入正确的邮箱地址')
     return
   }
-  
+
   saving.value = true
   try {
     const payload = {
-      id: form.id,
       nickname: form.nickname,
       gender: form.gender,
       phone: form.phone,
       email: form.email,
       avatarUrl: form.avatarUrl
     }
-    const { data } = await api.put('/user/profile', payload)
-    if (data.code === 0) {
-      ElMessage.success('保存成功')
-      // Update localStorage
-      localStorage.setItem('username', form.nickname)
-      if (form.avatarUrl) {
-        localStorage.setItem('userAvatar', form.avatarUrl)
-      }
-      // Dispatch custom event to notify App.vue
-      window.dispatchEvent(new Event('user-login'))
-    } else {
-      ElMessage.error(data.message || '保存失败')
+    await api.put('/user/profile', payload)
+    ElMessage.success('保存成功')
+    // Update localStorage
+    localStorage.setItem('username', form.nickname)
+    if (form.avatarUrl) {
+      localStorage.setItem('userAvatar', form.avatarUrl)
     }
+    // Dispatch custom event to notify App.vue
+    window.dispatchEvent(new Event('user-login'))
   } catch (error) {
-    ElMessage.error('保存失败，请稍后重试')
+    ElMessage.error(error instanceof Error ? error.message : '保存失败，请稍后重试')
   } finally {
     saving.value = false
   }
@@ -183,42 +175,38 @@ async function save() {
 async function onFile(e: Event) {
   const files = (e.target as HTMLInputElement).files
   if (!files || files.length === 0) return
-  
+
   const file = files[0]
-  
+
   // Validate file size (max 5MB)
   if (file.size > 5 * 1024 * 1024) {
     ElMessage.warning('图片大小不能超过5MB')
     return
   }
-  
+
   // Validate file type
   if (!file.type.startsWith('image/')) {
     ElMessage.warning('请选择图片文件')
     return
   }
-  
+
   uploading.value = true
   try {
     const fd = new FormData()
     fd.append('file', file)
-    
+
     const { data } = await api.post('/file/upload', fd, { 
       headers: { 'Content-Type': 'multipart/form-data' } 
     })
-    
-    if (data.code === 0) {
-      const pres = await api.get('/file/presigned', { 
-        params: { objectName: data.data.objectName } 
-      })
-      form.avatarUrl = pres.data.data
-      ElMessage.success('头像上传成功，请点击保存修改')
-    } else {
-      ElMessage.error(data.message || '上传失败')
-    }
+
+    const pres = await api.get('/file/presigned', {
+      params: { objectName: data.objectName }
+    })
+    form.avatarUrl = pres.data
+    ElMessage.success('头像上传成功，请点击保存修改')
   } catch (error: any) {
     console.error('头像上传失败:', error)
-    const msg = error.response?.data?.message || error.message || '上传失败，请稍后重试'
+    const msg = error?.message || '上传失败，请稍后重试'
     ElMessage.error(msg)
   } finally {
     uploading.value = false

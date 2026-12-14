@@ -20,11 +20,13 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
+@org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "spring.cloud.nacos.discovery.enabled=false",
         "spring.cloud.nacos.config.enabled=false",
         "spring.cloud.sentinel.enabled=false",
-        "management.tracing.enabled=false"
+        "management.tracing.enabled=true",
+        "management.tracing.sampling.probability=0"
 })
 class AdminSecurityRoutingTest {
     private static final AtomicInteger FILE_REQUESTS = new AtomicInteger();
@@ -39,7 +41,7 @@ class AdminSecurityRoutingTest {
     @DynamicPropertySource
     static void registerUpstream(DynamicPropertyRegistry registry) throws IOException {
         upstream = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        upstream.createContext("/internal/admin/session/validate", AdminSecurityRoutingTest::validateSession);
+        upstream.createContext("/internal/admin/auth/verify", AdminSecurityRoutingTest::validateSession);
         upstream.createContext("/api/admin/auth", AdminSecurityRoutingTest::adminAuth);
         upstream.createContext("/api/content", exchange -> reply(exchange, 200, "{\"content\":true}"));
         upstream.createContext("/api/file/upload", AdminSecurityRoutingTest::uploadedFile);
@@ -57,12 +59,28 @@ class AdminSecurityRoutingTest {
         upstream.stop(0);
     }
 
+    /** 路由之前的拒绝也应返回调用链中的同一追踪 ID。 */
+    @Test
+    void traceIsPreservedOnRejection() throws Exception {
+        String traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
+        var denied = send("POST", "/api/admin/file/upload", "traceparent",
+                "00-" + traceId + "-00f067aa0ba902b7-00");
+        assertThat(denied.statusCode()).isEqualTo(401);
+        assertThat(denied.body()).contains("ADMIN_SESSION_INVALID");
+        assertThat(denied.headers().firstValue("X-Trace-Id")).hasValue(traceId);
+    }
+
     @Test
     void adminAuthEndpointsReceiveSessionCookieWithoutForwardAuth() throws Exception {
         // 1. 旧会话也能到达 Identity 的登录、查询和退出端点。
         for (String action : new String[]{"login", "me", "logout"}) {
             var response = send(action.equals("me") ? "GET" : "POST", "/api/admin/auth/" + action,
                     "Cookie", "admin_session=stale", "Authorization", "Bearer stale", "X-Admin-Id", "external");
+            if (action.equals("logout")) {
+                assertThat(response.statusCode()).isEqualTo(204);
+                assertThat(response.body()).isEmpty();
+                continue;
+            }
             assertThat(response.statusCode()).isEqualTo(200);
             assertThat(response.body()).isEqualTo("{\"auth\":\"" + action + "\"}");
         }
@@ -78,12 +96,15 @@ class AdminSecurityRoutingTest {
         assertThat(send("POST", upload, "Cookie", "admin_session=stale").statusCode()).isEqualTo(401);
         var invalidCsrf = send("POST", upload, "Cookie", "admin_session=valid");
         assertThat(invalidCsrf.statusCode()).isEqualTo(403);
-        assertThat(invalidCsrf.body()).doesNotContain("ADMIN_ACCOUNT_DISABLED");
+        assertThat(invalidCsrf.body()).contains("CSRF_INVALID");
+        assertThat(invalidCsrf.headers().firstValue("Content-Type")).hasValue("application/problem+json");
         var disabled = send("POST", upload, "Cookie", "admin_session=disabled",
                 "X-CSRF-Token", "proof", "Origin", "http://localhost:5173");
         assertThat(disabled.statusCode()).isEqualTo(403);
-        assertThat(disabled.body()).contains("\"data\":{\"reason\":\"ADMIN_ACCOUNT_DISABLED\"}");
-        assertThat(send("POST", upload, "Cookie", "admin_session=offline").statusCode()).isEqualTo(503);
+        assertThat(disabled.body()).contains("\"code\":\"ACCOUNT_DISABLED\"");
+        var unavailable = send("POST", upload, "Cookie", "admin_session=offline");
+        assertThat(unavailable.statusCode()).isEqualTo(503);
+        assertThat(unavailable.body()).contains("AUTH_SERVICE_UNAVAILABLE");
         assertThat(FILE_REQUESTS.get()).isEqualTo(uploadsBefore);
 
         // 2. 通过校验后沿用文件服务原路由，身份来自 Identity，认证凭证留在网关。
@@ -103,7 +124,7 @@ class AdminSecurityRoutingTest {
         String userToken = "Bearer " + JwtUtil.generateToken("21");
         assertThat(send("POST", "/api/content/material", "Authorization", userToken).statusCode()).isEqualTo(401);
         assertThat(send("DELETE", "/api/content/media/1", "Authorization", userToken).statusCode()).isEqualTo(401);
-        assertThat(send("GET", "/internal/admin/session/validate", "Authorization", userToken).statusCode())
+        assertThat(send("GET", "/internal/admin/auth/verify", "Authorization", userToken).statusCode())
                 .isEqualTo(403);
 
         // 2. 前台 JWT 保留普通用户身份，旧后台 JWT 不再能进入前台上传。
@@ -122,25 +143,28 @@ class AdminSecurityRoutingTest {
         if (headers.length > 0) {
             request.headers(headers);
         }
-        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        var response = client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        // 认证提前拒绝和路由转发都要能关联日志。
+        assertThat(response.headers().firstValue("X-Trace-Id").orElseThrow()).matches("[0-9a-f]{32}");
+        return response;
     }
 
-    /** 模拟 Identity 的线上状态与旧版业务码模式，记录网关传来的原始方法。 */
+    /** 按内部契约返回管理员身份或认证错误。 */
     private static void validateSession(HttpExchange exchange) throws IOException {
         var headers = exchange.getRequestHeaders();
-        if (!exchange.getRequestMethod().equals("POST") || !"POST".equals(headers.getFirst("X-Original-Method"))) {
-            reply(exchange, 400, "{\"code\":400}");
+        if (!exchange.getRequestMethod().equals("POST") || headers.containsKey("X-Original-Method")) {
+            reply(exchange, 400, "{\"code\":\"BAD_REQUEST\"}");
         } else if ("admin_session=offline".equals(headers.getFirst("Cookie"))) {
-            reply(exchange, 503, "{\"code\":503}");
+            reply(exchange, 503, "{\"code\":\"AUTH_SERVICE_UNAVAILABLE\"}");
         } else if ("admin_session=disabled".equals(headers.getFirst("Cookie"))) {
-            reply(exchange, 403, "{\"code\":403,\"data\":{\"reason\":\"ADMIN_ACCOUNT_DISABLED\"}}");
+            reply(exchange, 403, "{\"code\":\"ACCOUNT_DISABLED\"}");
         } else if (!"admin_session=valid".equals(headers.getFirst("Cookie"))) {
-            reply(exchange, 401, "{\"code\":401}");
+            reply(exchange, 401, "{\"code\":\"ADMIN_SESSION_INVALID\"}");
         } else if (!"proof".equals(headers.getFirst("X-CSRF-Token"))
                 || !"http://localhost:5173".equals(headers.getFirst("Origin"))) {
-            reply(exchange, 200, "{\"code\":403}");
+            reply(exchange, 403, "{\"code\":\"CSRF_INVALID\"}");
         } else {
-            reply(exchange, 200, "{\"code\":0,\"data\":{\"adminId\":42,\"roles\":[\"ADMIN\"]}}");
+            reply(exchange, 200, "{\"adminId\":\"42\",\"roles\":[\"ADMIN\"]}");
         }
     }
 
@@ -153,6 +177,11 @@ class AdminSecurityRoutingTest {
             return;
         }
         String path = exchange.getRequestURI().getPath();
+        if (path.endsWith("/logout")) {
+            exchange.sendResponseHeaders(204, -1);
+            exchange.close();
+            return;
+        }
         reply(exchange, 200, "{\"auth\":\"" + path.substring(path.lastIndexOf('/') + 1) + "\"}");
     }
 
@@ -173,7 +202,7 @@ class AdminSecurityRoutingTest {
     /** 返回 JSON 响应，供真实网关读取或转发。 */
     private static void reply(HttpExchange exchange, int status, String body) throws IOException {
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-        exchange.getResponseHeaders().set("Content-Type", "application/json");
+        exchange.getResponseHeaders().set("Content-Type", status >= 400 ? "application/problem+json" : "application/json");
         exchange.sendResponseHeaders(status, bytes.length);
         try (var response = exchange.getResponseBody()) {
             response.write(bytes);

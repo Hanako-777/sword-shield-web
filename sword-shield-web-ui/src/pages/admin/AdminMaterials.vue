@@ -152,12 +152,7 @@ async function submitMaterial() {
       headers: { 'Content-Type': 'multipart/form-data' }
     })
 
-    if (uploadRes.data.code !== 0) {
-      ElMessage.error(uploadRes.data.message || '文件上传失败')
-      return
-    }
-
-    const uploadData = uploadRes.data.data
+    const uploadData = uploadRes.data
     const payload = {
       title: form.title,
       speaker: form.speaker,
@@ -166,17 +161,12 @@ async function submitMaterial() {
       size: uploadData.size
     }
 
-    const { data } = await adminApi.post('/content/material', payload)
-
-    if (data.code === 0) {
-      ElMessage.success('资料发布成功')
-      resetForm()
-      loadMaterials(1)
-    } else {
-      ElMessage.error(data.message || '资料发布失败')
-    }
+    await adminApi.post('/content/material', payload)
+    ElMessage.success('资料发布成功')
+    resetForm()
+    loadMaterials(1)
   } catch (error: any) {
-    ElMessage.error(error.response?.data?.message || '操作失败，请稍后重试')
+    ElMessage.error(error?.message || '操作失败，请稍后重试')
   } finally {
     uploading.value = false
   }
@@ -197,12 +187,10 @@ async function loadMaterials(page = 1) {
     const { data } = await adminApi.get('/content/materials', {
       params: { page: page - 1, size: pageSize.value }
     })
-    if (data.code === 0) {
-      materials.value = data.data.items
-      total.value = data.data.total
-    }
-  } catch {
-    ElMessage.error('加载失败，请稍后重试')
+    materials.value = data.items
+    total.value = data.total
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '加载失败，请稍后重试')
   } finally {
     loading.value = false
   }
@@ -218,10 +206,10 @@ async function copyLink(row: any) {
     const pres = await adminApi.get('/file/presigned', {
       params: { objectName: row.objectName, expireSeconds: 600 }
     })
-    await navigator.clipboard.writeText(pres.data.data)
+    await navigator.clipboard.writeText(pres.data)
     ElMessage.success('下载链接已复制')
-  } catch {
-    ElMessage.error('获取链接失败')
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '获取链接失败')
   }
 }
 
@@ -237,16 +225,12 @@ async function deleteMaterial(row: any) {
       }
     )
 
-    const { data } = await adminApi.delete(`/content/material/${row.id}`)
-    if (data.code === 0) {
-      ElMessage.success('资料删除成功')
-      loadMaterials(1)
-    } else {
-      ElMessage.error(data.message || '资料删除失败')
-    }
+    await adminApi.delete(`/content/material/${row.id}`)
+    ElMessage.success('资料删除成功')
+    loadMaterials(1)
   } catch (error: any) {
     if (error !== 'cancel') {
-      ElMessage.error(error.response?.data?.message || '资料删除失败')
+      ElMessage.error(error?.message || '资料删除失败')
     }
   }
 }

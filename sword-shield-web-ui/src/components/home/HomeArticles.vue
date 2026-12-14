@@ -112,11 +112,7 @@ async function fetchArticles() {
       signal
     })
     if (signal.aborted) return
-    if (data.code === 0) {
-      items.value = data.data?.items || []
-    } else {
-      error.value = data.message || '资讯加载失败，请稍后重试'
-    }
+    items.value = data?.items || []
   } catch (err: any) {
     if (!signal.aborted) {
       console.error('加载首页资讯失败', err)

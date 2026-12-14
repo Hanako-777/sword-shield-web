@@ -1,0 +1,118 @@
+openapi: 3.1.0
+info:
+  title: 仅供 Gateway 使用
+  version: 1.0.0
+paths:
+  /internal/admin/auth/verify:
+    get:
+      summary: 按业务请求方法验证管理员凭证，不转发业务正文
+      security:
+      - adminSession: []
+      responses:
+        '200':
+          description: 管理员身份
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminIdentityResponse'
+        '401':
+          $ref: ./openapi.yaml#/components/responses/Http401
+        '403':
+          $ref: ./openapi.yaml#/components/responses/Http403
+        '503':
+          $ref: ./openapi.yaml#/components/responses/Http503
+    post:
+      summary: 按业务请求方法验证管理员凭证，不转发业务正文
+      security:
+      - adminSession: []
+        csrf: []
+      responses:
+        '200':
+          description: 管理员身份
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminIdentityResponse'
+        '401':
+          $ref: ./openapi.yaml#/components/responses/Http401
+        '403':
+          $ref: ./openapi.yaml#/components/responses/Http403
+        '503':
+          $ref: ./openapi.yaml#/components/responses/Http503
+    put:
+      summary: 按业务请求方法验证管理员凭证，不转发业务正文
+      security:
+      - adminSession: []
+        csrf: []
+      responses:
+        '200':
+          description: 管理员身份
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminIdentityResponse'
+        '401':
+          $ref: ./openapi.yaml#/components/responses/Http401
+        '403':
+          $ref: ./openapi.yaml#/components/responses/Http403
+        '503':
+          $ref: ./openapi.yaml#/components/responses/Http503
+    patch:
+      summary: 按业务请求方法验证管理员凭证，不转发业务正文
+      security:
+      - adminSession: []
+        csrf: []
+      responses:
+        '200':
+          description: 管理员身份
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminIdentityResponse'
+        '401':
+          $ref: ./openapi.yaml#/components/responses/Http401
+        '403':
+          $ref: ./openapi.yaml#/components/responses/Http403
+        '503':
+          $ref: ./openapi.yaml#/components/responses/Http503
+    delete:
+      summary: 按业务请求方法验证管理员凭证，不转发业务正文
+      security:
+      - adminSession: []
+        csrf: []
+      responses:
+        '200':
+          description: 管理员身份
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminIdentityResponse'
+        '401':
+          $ref: ./openapi.yaml#/components/responses/Http401
+        '403':
+          $ref: ./openapi.yaml#/components/responses/Http403
+        '503':
+          $ref: ./openapi.yaml#/components/responses/Http503
+components:
+  securitySchemes:
+    adminSession:
+      type: apiKey
+      in: cookie
+      name: admin_session
+    csrf:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+  schemas:
+    AdminIdentityResponse:
+      type: object
+      required:
+      - adminId
+      - roles
+      properties:
+        adminId:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string

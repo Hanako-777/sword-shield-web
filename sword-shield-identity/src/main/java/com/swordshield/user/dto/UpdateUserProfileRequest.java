@@ -9,9 +9,6 @@ import lombok.Data;
  */
 @Data
 public class UpdateUserProfileRequest {
-    /** 用户 ID（必填）。 */
-    private Long id;
-
     /** 昵称（可为空）。 */
     private String nickname;
 

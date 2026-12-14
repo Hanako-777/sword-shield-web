@@ -197,14 +197,10 @@ async function fetchList() {
     if (filters.status !== -1) params.status = filters.status
 
     const { data } = await adminApi.get('/content/admin/articles', { params })
-    if (data.code === 0) {
-      items.value = data.data.items
-      total.value = data.data.total
-    } else {
-      ElMessage.error(data.message || '加载投稿列表失败')
-    }
+    items.value = data.items
+    total.value = data.total
   } catch (error: any) {
-    ElMessage.error(error.response?.data?.message || '加载投稿列表失败')
+    ElMessage.error(error?.message || '加载投稿列表失败')
   } finally {
     loading.value = false
   }
@@ -248,17 +244,13 @@ async function publish(row: Submission) {
       category: 'UGC',
       status: 1
     }
-    const { data } = await adminApi.put(`/content/admin/articles/${row.id}`, payload)
-    if (data.code === 0) {
-      ElMessage.success('已发布')
-      detailVisible.value = false
-      fetchList()
-    } else {
-      ElMessage.error(data.message || '发布失败')
-    }
+    await adminApi.put(`/content/admin/articles/${row.id}`, payload)
+    ElMessage.success('已发布')
+    detailVisible.value = false
+    fetchList()
   } catch (error: any) {
     if (error !== 'cancel') {
-      ElMessage.error(error.response?.data?.message || '发布失败')
+      ElMessage.error(error?.message || '发布失败')
     }
   } finally {
     publishing.value = false
@@ -273,16 +265,12 @@ async function deleteItem(row: Submission) {
       cancelButtonText: '取消',
       type: 'warning'
     })
-    const { data } = await adminApi.delete(`/content/admin/articles/${row.id}`)
-    if (data.code === 0) {
-      ElMessage.success('删除成功')
-      fetchList()
-    } else {
-      ElMessage.error(data.message || '删除失败')
-    }
+    await adminApi.delete(`/content/admin/articles/${row.id}`)
+    ElMessage.success('删除成功')
+    fetchList()
   } catch (error: any) {
     if (error !== 'cancel') {
-      ElMessage.error(error.response?.data?.message || '删除失败')
+      ElMessage.error(error?.message || '删除失败')
     }
   }
 }

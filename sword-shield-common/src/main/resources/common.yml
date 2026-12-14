@@ -44,15 +44,10 @@ spring:
             rule-type: flow
 
 app:
-  http:
-    # Return real HTTP status code according to Response.code (e.g. 400/401/403/429/500),
-    # so that monitoring/alerts can rely on HTTP semantics.
-    use-status-code: true
-
   security:
     login:
       rate-limit:
-        # Per-minute request limit for /api/user/login
+        # Per-minute request limit for /api/user/auth/login
         ip-per-minute: ${LOGIN_RATE_LIMIT_IP_PER_MIN:60}
         user-per-minute: ${LOGIN_RATE_LIMIT_USER_PER_MIN:20}
       lock:

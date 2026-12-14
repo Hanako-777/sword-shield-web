@@ -238,14 +238,10 @@ async function fetchList() {
     if (filters.status !== null) params.status = filters.status
 
     const { data } = await adminApi.get('/content/admin/articles', { params })
-    if (data.code === 0) {
-      items.value = data.data.items
-      total.value = data.data.total
-    } else {
-      ElMessage.error(data.message || '加载资讯列表失败')
-    }
+    items.value = data.items
+    total.value = data.total
   } catch (error: any) {
-    ElMessage.error(error.response?.data?.message || '加载资讯列表失败')
+    ElMessage.error(error?.message || '加载资讯列表失败')
   } finally {
     loading.value = false
   }
@@ -315,26 +311,18 @@ async function submitForm() {
     }
 
     if (isEdit.value && form.id) {
-      const { data } = await adminApi.put(`/content/admin/articles/${form.id}`, payload)
-      if (data.code === 0) {
-        ElMessage.success('资讯更新成功')
-        dialogVisible.value = false
-        fetchList()
-      } else {
-        ElMessage.error(data.message || '资讯更新失败')
-      }
+      await adminApi.put(`/content/admin/articles/${form.id}`, payload)
+      ElMessage.success('资讯更新成功')
+      dialogVisible.value = false
+      fetchList()
     } else {
-      const { data } = await adminApi.post('/content/admin/articles', payload)
-      if (data.code === 0) {
-        ElMessage.success('资讯创建成功')
-        dialogVisible.value = false
-        fetchList()
-      } else {
-        ElMessage.error(data.message || '资讯创建失败')
-      }
+      await adminApi.post('/content/admin/articles', payload)
+      ElMessage.success('资讯创建成功')
+      dialogVisible.value = false
+      fetchList()
     }
   } catch (error: any) {
-    ElMessage.error(error.response?.data?.message || '操作失败')
+    ElMessage.error(error?.message || '操作失败')
   } finally {
     submitting.value = false
   }
@@ -347,16 +335,12 @@ async function deleteItem(row: Article) {
       cancelButtonText: '取消',
       type: 'warning'
     })
-    const { data } = await adminApi.delete(`/content/admin/articles/${row.id}`)
-    if (data.code === 0) {
-      ElMessage.success('删除成功')
-      fetchList()
-    } else {
-      ElMessage.error(data.message || '删除失败')
-    }
+    await adminApi.delete(`/content/admin/articles/${row.id}`)
+    ElMessage.success('删除成功')
+    fetchList()
   } catch (error: any) {
     if (error !== 'cancel') {
-      ElMessage.error(error.response?.data?.message || '删除失败')
+      ElMessage.error(error?.message || '删除失败')
     }
   }
 }

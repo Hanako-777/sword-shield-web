@@ -119,6 +119,8 @@
 </template>
 
 <script setup lang="ts">
+import { ErrorCode } from '../generated/openapi'
+import { ApiError } from '../http'
 /**
  * 活动详情页。
  *
@@ -253,9 +255,8 @@ function enterReplay(url: string) {
 
 async function fetchDetail() {
   const { data } = await api.get('/activity/detail', { params: { id: route.params.id } })
-  if (data.code !== 0) throw new Error(data.message || '活动加载失败')
-  if (!data.data) { item.value = null; return }
-  item.value = data.data
+  if (!data) { item.value = null; return }
+  item.value = data
   computeRegisterWindow()
   computeCheckinWindow()
   await loadRegistrationStatus()
@@ -269,20 +270,15 @@ async function fetchDetail() {
     const stateRes = await api.get('/interaction/likes/state', {
       params: { targetType: 'activity', targetId },
     })
-    if (stateRes.data.code === 0) {
-      likeCount.value = stateRes.data.data.count
-      liked.value = !!stateRes.data.data.liked
-      return
-    }
-    liked.value = false
+    likeCount.value = stateRes.data.count
+    liked.value = !!stateRes.data.liked
+    return
   }
 
   const likeCountRes = await api.get('/interaction/likes/count', {
     params: { targetType: 'activity', targetId },
   })
-  if (likeCountRes.data.code === 0) {
-    likeCount.value = likeCountRes.data.data.count
-  }
+  likeCount.value = likeCountRes.data.count
 }
 
 function computeCheckinWindow() {
@@ -330,9 +326,7 @@ async function loadCheckinStatus() {
     const { data } = await api.get('/user/activity-checkin/status', {
       params: { activityId: Number(route.params.id) }
     })
-    if (data.code === 0) {
-      checkedIn.value = !!data.data.checkedIn
-    }
+    checkedIn.value = !!data.checkedIn
   } catch {
     // ignore
   }
@@ -345,9 +339,7 @@ async function loadRegistrationStatus() {
     const { data } = await api.get('/activity/registration/status', {
       params: { activityId: Number(route.params.id) }
     })
-    if (data.code === 0) {
-      registered.value = !!data.data.registered
-    }
+    registered.value = !!data.registered
   } catch {
     // ignore
   }
@@ -365,25 +357,19 @@ async function register() {
     return
   }
   if (registered.value) return
-  
+
   registering.value = true
   try {
-    const { data } = await api.post('/activity/register', { 
+    await api.post('/activity/register', {
       activityId: Number(route.params.id), 
       channel: 'web' 
     })
-    if (data.code === 0) {
-      registered.value = true
-      if (typeof item.value?.currentRegistrations === 'number') item.value.currentRegistrations++
-      ElMessage.success('报名成功！')
-    } else {
-      if (typeof data.message === 'string' && data.message.includes('已报名')) {
-        registered.value = true
-      }
-      ElMessage.error(data.message || '报名失败')
-    }
+    registered.value = true
+    if (typeof item.value?.currentRegistrations === 'number') item.value.currentRegistrations++
+    ElMessage.success('报名成功！')
   } catch (error) {
-    ElMessage.error('报名失败，请稍后重试')
+    if (error instanceof ApiError && error.code === ErrorCode.ALREADY_REGISTERED) registered.value = true
+    ElMessage.error(error instanceof Error ? error.message : '报名失败，请稍后重试')
   } finally {
     registering.value = false
   }
@@ -404,15 +390,11 @@ async function activityCheckin() {
 
   checkingIn.value = true
   try {
-    const { data } = await api.post('/user/activity-checkin', { activityId: Number(route.params.id) })
-    if (data.code === 0) {
-      checkedIn.value = true
-      ElMessage.success('签到成功！')
-    } else {
-      ElMessage.error(data.message || '签到失败')
-    }
+    await api.post('/user/activity-checkin', { activityId: Number(route.params.id) })
+    checkedIn.value = true
+    ElMessage.success('签到成功！')
   } catch (error) {
-    ElMessage.error('签到失败，请稍后重试')
+    ElMessage.error(error instanceof Error ? error.message : '签到失败，请稍后重试')
   } finally {
     checkingIn.value = false
   }
@@ -427,25 +409,21 @@ async function fetchComments() {
       size: 10 
     } 
   })
-  if (data.code !== 0) throw new Error(data.message || '评论加载失败')
-  if (data.code === 0) {
-    comments.value = data.data.items
-    const token = localStorage.getItem('token')
-    await Promise.all(comments.value.map(async (c: any) => {
-      c._liking = false
-      c.isLiked = false
-      if (token) {
-        const { data: state } = await api.get('/interaction/likes/state', { params: { targetType: 'comment', targetId: c.id } })
-        if (state?.code === 0) {
-          c.likeCount = state?.data?.count ?? 0
-          c.isLiked = !!state?.data?.liked
-          return
-        }
-      }
-      const { data: cnt } = await api.get('/interaction/likes/count', { params: { targetType: 'comment', targetId: c.id } })
-      c.likeCount = cnt?.data?.count ?? 0
-    }))
-  }
+
+  comments.value = data.items
+  const token = localStorage.getItem('token')
+  await Promise.all(comments.value.map(async (c: any) => {
+    c._liking = false
+    c.isLiked = false
+    if (token) {
+      const { data: state } = await api.get('/interaction/likes/state', { params: { targetType: 'comment', targetId: c.id } })
+      c.likeCount = state?.count ?? 0
+      c.isLiked = !!state?.liked
+      return
+    }
+    const { data: cnt } = await api.get('/interaction/likes/count', { params: { targetType: 'comment', targetId: c.id } })
+    c.likeCount = cnt?.count ?? 0
+  }))
 }
 
 async function postComment() {
@@ -455,28 +433,24 @@ async function postComment() {
     router.push('/login')
     return
   }
-  
+
   if (!comment.value.trim()) {
     ElMessage.warning('请输入评论内容')
     return
   }
-  
+
   commenting.value = true
   try {
-    const { data } = await api.post('/interaction/comment', { 
+    await api.post('/interaction/comment', {
       targetType: 'activity', 
       targetId: Number(route.params.id), 
       content: comment.value 
     })
-    if (data.code === 0) {
-      comment.value = ''
-      ElMessage.success('评论成功')
-      await loadComments()
-    } else {
-      ElMessage.error(data.message || '评论失败')
-    }
+    comment.value = ''
+    ElMessage.success('评论成功')
+    await loadComments()
   } catch (error) {
-    ElMessage.error('评论失败，请稍后重试')
+    ElMessage.error(error instanceof Error ? error.message : '评论失败，请稍后重试')
   } finally {
     commenting.value = false
   }
@@ -489,10 +463,10 @@ async function like() {
     router.push('/login')
     return
   }
-  
+
   // Prevent multiple simultaneous clicks
   if (liking.value) return
-  
+
   liking.value = true
   try {
     const targetId = Number(route.params.id)
@@ -503,26 +477,18 @@ async function like() {
 
     if (liked.value) {
       const { data } = await api.post('/interaction/unlike', { targetType: 'activity', targetId })
-      if (data.code === 0) {
-        likeCount.value = data.data.count
-        liked.value = false
-        ElMessage.success('已取消点赞')
-      } else {
-        ElMessage.error(data.message || '操作失败')
-      }
+      likeCount.value = data.count
+      liked.value = false
+      ElMessage.success('已取消点赞')
       return
     }
 
     const { data } = await api.post('/interaction/like', { targetType: 'activity', targetId })
-    if (data.code === 0) {
-      likeCount.value = data.data.count
-      liked.value = true
-      ElMessage.success('点赞成功')
-    } else {
-      ElMessage.error(data.message || '操作失败')
-    }
+    likeCount.value = data.count
+    liked.value = true
+    ElMessage.success('点赞成功')
   } catch (error) {
-    ElMessage.error('操作失败，请稍后重试')
+    ElMessage.error(error instanceof Error ? error.message : '操作失败，请稍后重试')
   } finally {
     liking.value = false
   }
@@ -545,7 +511,7 @@ async function share() {
     ElMessage.success('链接已复制')
 
   } catch (error) {
-    ElMessage.error('分享失败，请稍后重试')
+    ElMessage.error(error instanceof Error ? error.message : '分享失败，请稍后重试')
   } finally {
     sharing.value = false
   }
@@ -558,34 +524,26 @@ async function likeComment(c: any) {
     router.push('/login')
     return
   }
-  
+
   // Prevent multiple simultaneous clicks
   if (c._liking) return
-  
+
   c._liking = true
   try {
     if (c.isLiked) {
       const { data } = await api.post('/interaction/unlike', { targetType: 'comment', targetId: c.id })
-      if (data.code === 0) {
-        c.likeCount = data.data.count
-        c.isLiked = false
-        ElMessage.success('已取消点赞')
-      } else {
-        ElMessage.error(data.message || '操作失败')
-      }
+      c.likeCount = data.count
+      c.isLiked = false
+      ElMessage.success('已取消点赞')
       return
     }
 
     const { data } = await api.post('/interaction/like', { targetType: 'comment', targetId: c.id })
-    if (data.code === 0) {
-      c.likeCount = data.data.count
-      c.isLiked = true
-      ElMessage.success('点赞成功')
-    } else {
-      ElMessage.error(data.message || '操作失败')
-    }
+    c.likeCount = data.count
+    c.isLiked = true
+    ElMessage.success('点赞成功')
   } catch (error) {
-    ElMessage.error('操作失败，请稍后重试')
+    ElMessage.error(error instanceof Error ? error.message : '操作失败，请稍后重试')
   } finally {
     c._liking = false
   }

@@ -2,7 +2,8 @@ package com.swordshield.gateway.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.swordshield.common.ErrorCode;
-import com.swordshield.common.Response;
+import com.swordshield.common.BusinessException;
+import org.springframework.http.ProblemDetail;
 import com.swordshield.common.TraceUtils;
 import com.swordshield.gateway.GatewayTraceContext;
 import org.slf4j.Logger;
@@ -20,7 +21,6 @@ import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebExceptionHandler;
 import reactor.core.publisher.Mono;
 
-import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeoutException;
 
 /**
@@ -57,21 +57,23 @@ public class GatewayErrorWebExceptionHandler implements WebExceptionHandler {
             return Mono.error(ex);
         }
 
-        HttpStatus status = resolveStatus(ex);
-        String message = resolveMessage(ex, status);
-        logException(exchange, ex, status, message);
+        // 1. 仅返回允许公开的错误，不把网络地址和异常文本写入响应。
+        ProblemDetail problem = ex instanceof BusinessException failure
+                ? failure.error.problem() : ErrorCode.httpProblem(resolveStatus(ex).value());
+        logException(exchange, ex, HttpStatus.valueOf(problem.getStatus()), problem.getDetail());
+        return writeProblem(exchange, problem);
+    }
 
-        Response<Object> body = Response.error(ErrorCode.fromHttpStatus(status.value()), message);
-        byte[] bytes;
+    /** 在网关异常和安全链中写出相同格式的 HTTP 错误。 */
+    Mono<Void> writeProblem(ServerWebExchange exchange, ProblemDetail problem) {
+        final byte[] bytes;
         try {
-            bytes = objectMapper.writeValueAsBytes(body);
-        } catch (Exception e) {
-            bytes = ("{\"code\":" + status.value() + ",\"message\":\"" + escapeJson(message) + "\"}")
-                    .getBytes(StandardCharsets.UTF_8);
+            bytes = objectMapper.writeValueAsBytes(problem);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException exception) {
+            return Mono.error(exception);
         }
-
-        exchange.getResponse().setStatusCode(status);
-        exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        exchange.getResponse().setStatusCode(HttpStatus.valueOf(problem.getStatus()));
+        exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_PROBLEM_JSON);
         exchange.getResponse().getHeaders().setContentLength(bytes.length);
         return exchange.getResponse().writeWith(Mono.just(exchange.getResponse().bufferFactory().wrap(bytes)));
     }
@@ -156,48 +158,6 @@ public class GatewayErrorWebExceptionHandler implements WebExceptionHandler {
     }
 
     /**
-     * 根据异常和状态码解析错误消息
-     * @param ex 抛出的异常对象
-     * @param status HTTP状态码
-     * @return String 解析后的错误消息
-     */
-    private String resolveMessage(Throwable ex, HttpStatus status) {
-        if (status == HttpStatus.SERVICE_UNAVAILABLE) {
-            String msg = safeMessage(ex);
-            return msg == null ? "Service unavailable" : "Service unavailable: " + msg;
-        }
-        if (status == HttpStatus.BAD_GATEWAY) {
-            String msg = safeMessage(ex);
-            return msg == null ? "Bad gateway" : "Bad gateway: " + msg;
-        }
-        if (status == HttpStatus.GATEWAY_TIMEOUT) {
-            return "Gateway timeout";
-        }
-        if (status == HttpStatus.UNAUTHORIZED) {
-            return "未登录，请先登录";
-        }
-        if (status == HttpStatus.FORBIDDEN) {
-            return "无权限访问";
-        }
-        String msg = safeMessage(ex);
-        return msg == null ? "Internal server error" : msg;
-    }
-
-    /**
-     * 安全获取异常消息，避免返回过长或敏感信息
-     * @param ex 异常对象
-     * @return String 安全的异常消息
-     */
-    private String safeMessage(Throwable ex) {
-        if (ex == null) return null;
-        String msg = ex.getMessage();
-        if (msg == null || msg.isBlank()) return null;
-        // 避免把过长堆栈/敏感信息直接回显到客户端
-        msg = msg.replaceAll("[\\r\\n\\t]+", " ").trim();
-        return msg.length() > 300 ? msg.substring(0, 300) : msg;
-    }
-
-    /**
      * 检查异常链中是否包含指定类型的异常
      * @param ex 异常对象
      * @param type 要检查的异常类型
@@ -213,13 +173,4 @@ public class GatewayErrorWebExceptionHandler implements WebExceptionHandler {
         return false;
     }
 
-    /**
-     * 转义JSON字符串中的特殊字符
-     * @param s 原始字符串
-     * @return String 转义后的字符串
-     */
-    private String escapeJson(String s) {
-        if (s == null) return "";
-        return s.replace("\\", "\\\\").replace("\"", "\\\"");
-    }
 }

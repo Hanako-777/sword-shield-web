@@ -1,0 +1,2949 @@
+openapi: 3.1.0
+info:
+  title: 西湖论剑 · 增强版浏览器 API
+  version: 1.0.0
+  description: 阶段 1A 统一普通 HTTP 响应。用户刷新与退出为后续契约，尚未开通。业务接口按当前控制器声明描述，动态 Map 的字段由各业务模块维护。
+paths:
+  /api/user/auth/register:
+    post:
+      summary: 注册并取得登录摘要
+      security: []
+      responses:
+        '201':
+          description: 注册并取得登录摘要
+          headers:
+            X-Trace-Id:
+              description: 与请求日志关联的追踪 ID
+              schema:
+                type: string
+            Set-Cookie:
+              schema:
+                type: string
+              description: refresh_token; Path=/api/user/auth; HttpOnly; SameSite=Lax，HTTPS 加 Secure。用户 RT 在阶段 5～6
+                启用，刷新仅在轮换或恢复时写 Cookie。
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/Http400'
+        '403':
+          $ref: '#/components/responses/Http403'
+        '409':
+          $ref: '#/components/responses/Http409'
+        '429':
+          $ref: '#/components/responses/Http429'
+        '500':
+          $ref: '#/components/responses/Http500'
+        '503':
+          $ref: '#/components/responses/Http503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+  /api/user/auth/login:
+    post:
+      summary: 用户登录
+      security: []
+      responses:
+        '200':
+          description: 用户登录
+          headers:
+            X-Trace-Id:
+              description: 与请求日志关联的追踪 ID
+              schema:
+                type: string
+            Set-Cookie:
+              schema:
+                type: string
+              description: refresh_token; Path=/api/user/auth; HttpOnly; SameSite=Lax，HTTPS 加 Secure。用户 RT 在阶段 5～6
+                启用，刷新仅在轮换或恢复时写 Cookie。
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/Http400'
+        '401':
+          $ref: '#/components/responses/Http401'
+        '403':
+          $ref: '#/components/responses/Http403'
+        '429':
+          $ref: '#/components/responses/Http429'
+        '500':
+          $ref: '#/components/responses/Http500'
+        '503':
+          $ref: '#/components/responses/Http503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+  /api/user/auth/refresh:
+    post:
+      summary: 刷新凭证，阶段 5～6 开通
+      security:
+      - userRefresh: []
+      responses:
+        '200':
+          description: 刷新凭证，阶段 5～6 开通
+          headers:
+            X-Trace-Id:
+              description: 与请求日志关联的追踪 ID
+              schema:
+                type: string
+            Set-Cookie:
+              schema:
+                type: string
+              description: refresh_token; Path=/api/user/auth; HttpOnly; SameSite=Lax，HTTPS 加 Secure。用户 RT 在阶段 5～6
+                启用，刷新仅在轮换或恢复时写 Cookie。
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '401':
+          $ref: '#/components/responses/Http401'
+        '403':
+          $ref: '#/components/responses/Http403'
+        '500':
+          $ref: '#/components/responses/Http500'
+        '503':
+          $ref: '#/components/responses/Http503'
+      x-implementation-stage: 5-6
+  /api/user/auth/logout:
+    post:
+      summary: 撤销当前刷新会话，阶段 5 开通
+      security:
+      - userRefresh: []
+      - {}
+      responses:
+        '204':
+          description: 撤销当前刷新会话，阶段 5 开通
+          headers:
+            X-Trace-Id:
+              description: 与请求日志关联的追踪 ID
+              schema:
+                type: string
+            Set-Cookie:
+              schema:
+                type: string
+              description: refresh_token; Path=/api/user/auth; HttpOnly; SameSite=Lax，HTTPS 加 Secure。退出时 Max-Age=0
+        '403':
+          $ref: '#/components/responses/Http403'
+        '500':
+          $ref: '#/components/responses/Http500'
+        '503':
+          $ref: '#/components/responses/Http503'
+      description: 有效会话按规则校验凭证。已失效时重复退出仍清 Cookie，返回 204。
+      x-implementation-stage: 5-6
+  /api/user/profile:
+    get:
+      summary: 取得当前用户资料
+      security:
+      - accessToken: []
+      responses:
+        '200':
+          description: 取得当前用户资料
+          headers:
+            X-Trace-Id:
+              description: 与请求日志关联的追踪 ID
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '401':
+          $ref: '#/components/responses/Http401'
+        '403':
+          $ref: '#/components/responses/Http403'
+        '500':
+          $ref: '#/components/responses/Http500'
+        '503':
+          $ref: '#/components/responses/Http503'
+    put:
+      summary: 更新当前用户资料
+      security:
+      - accessToken: []
+      responses:
+        '200':
+          description: 更新当前用户资料
+          headers:
+            X-Trace-Id:
+              description: 与请求日志关联的追踪 ID
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '400':
+          $ref: '#/components/responses/Http400'
+        '401':
+          $ref: '#/components/responses/Http401'
+        '403':
+          $ref: '#/components/responses/Http403'
+        '500':
+          $ref: '#/components/responses/Http500'
+        '503':
+          $ref: '#/components/responses/Http503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserProfileRequest'
+  /api/admin/auth/login:
+    post:
+      summary: 管理员登录
+      security: []
+      responses:
+        '200':
+          description: 管理员登录
+          headers:
+            X-Trace-Id:
+              description: 与请求日志关联的追踪 ID
+              schema:
+                type: string
+            Set-Cookie:
+              schema:
+                type: string
+              description: admin_session; Path=/api; HttpOnly; SameSite=Lax，HTTPS 加 Secure。用户 RT 在阶段 5～6 启用，刷新仅在轮换或恢复时写
+                Cookie。
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSessionResponse'
+        '400':
+          $ref: '#/components/responses/Http400'
+        '401':
+          $ref: '#/components/responses/Http401'
+        '403':
+          $ref: '#/components/responses/Http403'
+        '429':
+          $ref: '#/components/responses/Http429'
+        '500':
+          $ref: '#/components/responses/Http500'
+        '503':
+          $ref: '#/components/responses/Http503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+  /api/admin/auth/me:
+    get:
+      summary: 恢复管理员身份和 CSRF Token
+      security:
+      - adminSession: []
+      responses:
+        '200':
+          description: 恢复管理员身份和 CSRF Token
+          headers:
+            X-Trace-Id:
+              description: 与请求日志关联的追踪 ID
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSessionResponse'
+        '401':
+          $ref: '#/components/responses/Http401'
+        '403':
+          $ref: '#/components/responses/Http403'
+        '500':
+          $ref: '#/components/responses/Http500'
+        '503':
+          $ref: '#/components/responses/Http503'
+  /api/admin/auth/logout:
+    post:
+      summary: 销毁管理员会话
+      security:
+      - adminSession: []
+        csrf: []
+      - {}
+      responses:
+        '204':
+          description: 销毁管理员会话
+          headers:
+            X-Trace-Id:
+              description: 与请求日志关联的追踪 ID
+              schema:
+                type: string
+            Set-Cookie:
+              schema:
+                type: string
+              description: admin_session; Path=/api; HttpOnly; SameSite=Lax，HTTPS 加 Secure。退出时 Max-Age=0
+        '403':
+          $ref: '#/components/responses/Http403'
+        '500':
+          $ref: '#/components/responses/Http500'
+        '503':
+          $ref: '#/components/responses/Http503'
+      description: 有效会话按规则校验凭证。已失效时重复退出仍清 Cookie，返回 204。
+  /api/activity/list:
+    get:
+      summary: 分页查询活动列表
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: orderBy
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/activity/detail:
+    get:
+      summary: 活动详情
+      parameters:
+      - name: id
+        in: query
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityDto'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/activity/register:
+    post:
+      summary: 报名活动
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActivityRegisterRequest'
+      responses:
+        '204':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Http409'
+      security:
+      - accessToken: []
+  /api/activity/registration/status:
+    get:
+      summary: 报名状态
+      parameters:
+      - name: activityId
+        in: query
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - accessToken: []
+  /api/activity/statistics:
+    get:
+      summary: 活动统计数据
+      parameters:
+      - name: id
+        in: query
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/activity/statistics/channels:
+    get:
+      summary: 报名渠道溯源
+      parameters:
+      - name: id
+        in: query
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: integer
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/activity/statistics/all:
+    get:
+      summary: 全部活动统计
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: {}
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/activity/my-registrations:
+    get:
+      summary: 我的报名记录
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - accessToken: []
+  /api/admin/activities:
+    get:
+      summary: 全部活动列表
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ActivityDto'
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - adminSession: []
+    post:
+      summary: 创建活动
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActivityDto'
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityDto'
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - adminSession: []
+        csrf: []
+  /api/admin/activities/list:
+    get:
+      summary: 分页查询活动
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - adminSession: []
+  /api/admin/activities/{id}:
+    get:
+      summary: 活动详情（管理员）
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityDto'
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - adminSession: []
+    put:
+      summary: 更新活动
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActivityDto'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityDto'
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - adminSession: []
+        csrf: []
+    delete:
+      summary: 删除活动
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - adminSession: []
+        csrf: []
+  /api/ai/chat:
+    post:
+      summary: 智能问答
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties:
+                type: string
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/ai/poster-copy:
+    post:
+      summary: 生成海报文案
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties:
+                type: string
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/ai/status:
+    get:
+      summary: 当前模型状态
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/ai/history:
+    get:
+      summary: 问答历史
+      parameters:
+      - name: sessionId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {}
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/content/admin/articles:
+    get:
+      summary: 资讯列表（管理员）
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: category
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: excludeCategory
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentArticleDtoPage'
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - adminSession: []
+    post:
+      summary: 创建资讯
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminArticleUpsertRequest'
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentArticleDto'
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - adminSession: []
+        csrf: []
+  /api/content/admin/articles/{id}:
+    get:
+      summary: 资讯详情（管理员）
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentArticleDto'
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - adminSession: []
+    put:
+      summary: 更新资讯
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminArticleUpsertRequest'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentArticleDto'
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - adminSession: []
+        csrf: []
+    delete:
+      summary: 删除资讯
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - adminSession: []
+        csrf: []
+  /api/content/articles:
+    get:
+      summary: 文章列表
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: category
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: excludeCategory
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentArticleDtoPage'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/content/article:
+    get:
+      summary: 文章详情
+      parameters:
+      - name: id
+        in: query
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentArticleDto'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/content/exhibitors:
+    get:
+      summary: 展商列表
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExhibitorDtoPage'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/content/exhibitor:
+    get:
+      summary: 展商详情
+      parameters:
+      - name: id
+        in: query
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExhibitorDto'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/content/achievements:
+    get:
+      summary: 成就列表
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AchievementDtoPage'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/content/achievement:
+    get:
+      summary: 成就详情
+      parameters:
+      - name: id
+        in: query
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AchievementDto'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/content/article/submit:
+    post:
+      summary: 提交文章
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArticleSubmitRequest'
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentArticleDto'
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - accessToken: []
+  /api/content/materials:
+    get:
+      summary: 资料列表
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaterialDtoPage'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/content/material:
+    get:
+      summary: 资料详情
+      parameters:
+      - name: id
+        in: query
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaterialDto'
+        default:
+          $ref: '#/components/responses/Failure'
+    post:
+      summary: 新建资料
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMaterialRequest'
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaterialDto'
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - adminSession: []
+        csrf: []
+  /api/content/material/{id}:
+    delete:
+      summary: 删除资料
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - adminSession: []
+        csrf: []
+  /api/content/media:
+    get:
+      summary: 媒体素材列表
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: type
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaAssetDtoPage'
+        default:
+          $ref: '#/components/responses/Failure'
+    post:
+      summary: 创建媒体素材
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMediaRequest'
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaAssetDto'
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - adminSession: []
+        csrf: []
+  /api/content/media/item:
+    get:
+      summary: 媒体详情
+      parameters:
+      - name: id
+        in: query
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaAssetDto'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/content/media/by-article:
+    get:
+      summary: 按文章查询媒体
+      parameters:
+      - name: articleId
+        in: query
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MediaAssetDto'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/content/media/{id}:
+    delete:
+      summary: 删除媒体素材
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - adminSession: []
+        csrf: []
+  /api/content/poster:
+    post:
+      summary: 提交海报生成任务
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required:
+              - title
+              - subtitle
+              properties:
+                title:
+                  type: string
+                subtitle:
+                  type: string
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PosterJobCreateResponse'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/content/poster/jobs/{jobId}:
+    get:
+      summary: 查询海报任务状态
+      parameters:
+      - name: jobId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PosterJobStatusResponse'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/file/upload:
+    post:
+      summary: 上传文件
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssetFileDto'
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - accessToken: []
+  /api/file/presigned:
+    get:
+      summary: 获取预签名下载链接
+      parameters:
+      - name: objectName
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: expireSeconds
+        in: query
+        required: false
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            text/plain:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/file/raw:
+    get:
+      summary: 本地文件直读
+      parameters:
+      - name: objectName
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/user/checkin:
+    post:
+      summary: 每日签到（已下线）
+      responses:
+        default:
+          $ref: '#/components/responses/Failure'
+        '400':
+          $ref: '#/components/responses/Http400'
+      security:
+      - accessToken: []
+  /api/user/points:
+    get:
+      summary: 查询积分
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PointsSummaryDto'
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - accessToken: []
+  /api/user/points/txns:
+    get:
+      summary: 积分明细
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PointsTxnDtoPage'
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - accessToken: []
+  /api/user/activity-checkin/status:
+    get:
+      summary: 活动签到状态
+      parameters:
+      - name: activityId
+        in: query
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - accessToken: []
+  /api/user/activity-checkin:
+    post:
+      summary: 活动签到
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActivityCheckinRequest'
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - accessToken: []
+  /api/interaction/comments:
+    get:
+      summary: 评论列表
+      parameters:
+      - name: targetType
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: targetId
+        in: query
+        required: true
+        schema:
+          type: integer
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/interaction/comment:
+    post:
+      summary: 发表评论
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentCreateRequest'
+      responses:
+        '204':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - accessToken: []
+  /api/interaction/like:
+    post:
+      summary: 点赞
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TargetActionRequest'
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: integer
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - accessToken: []
+  /api/interaction/unlike:
+    post:
+      summary: 取消点赞
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TargetActionRequest'
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: integer
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - accessToken: []
+  /api/interaction/share:
+    post:
+      summary: 分享
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShareRequest'
+      responses:
+        '204':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - accessToken: []
+  /api/interaction/likes/count:
+    get:
+      summary: 点赞数查询
+      parameters:
+      - name: targetType
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: targetId
+        in: query
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: integer
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/interaction/likes/state:
+    get:
+      summary: 点赞状态查询
+      parameters:
+      - name: targetType
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: targetId
+        in: query
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - accessToken: []
+  /api/admin/logs/summary:
+    get:
+      summary: 日志概览指标
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - adminSession: []
+  /api/admin/logs/runtime:
+    get:
+      summary: 微服务运行日志（支持 TraceId 跨服务追踪）
+      parameters:
+      - name: service
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: level
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: keyword
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: traceId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: errorOnly
+        in: query
+        required: false
+        schema:
+          type: boolean
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - adminSession: []
+  /api/admin/logs/ai:
+    get:
+      summary: AI 问答审计日志
+      parameters:
+      - name: keyword
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: model
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - adminSession: []
+  /api/admin/logs/payment-callbacks:
+    get:
+      summary: 支付回调审计日志
+      parameters:
+      - name: orderNo
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: channel
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: success
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - adminSession: []
+  /api/payment/products:
+    get:
+      summary: 在售商品列表
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PaymentProduct'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/payment/orders:
+    post:
+      summary: 创建订单
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentOrder'
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - accessToken: []
+    get:
+      summary: 我的订单
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - accessToken: []
+  /api/payment/orders/{orderNo}:
+    get:
+      summary: 订单详情
+      parameters:
+      - name: orderNo
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentOrder'
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - accessToken: []
+  /api/payment/orders/{orderNo}/pay:
+    post:
+      summary: 发起支付
+      parameters:
+      - name: orderNo
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - accessToken: []
+  /api/payment/orders/{orderNo}/confirm:
+    post:
+      summary: 模拟支付成功
+      parameters:
+      - name: orderNo
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentOrder'
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - accessToken: []
+  /api/payment/callback/mock:
+    post:
+      summary: 模拟第三方回调
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/payment/orders/{orderNo}/callbacks:
+    get:
+      summary: 订单回调流水
+      parameters:
+      - name: orderNo
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PaymentCallbackLog'
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - accessToken: []
+  /api/payment/admin/statistics:
+    get:
+      summary: 支付对账统计
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - adminSession: []
+  /api/admin/file/upload:
+    post:
+      summary: 上传文件
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: 成功
+          headers:
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssetFileDto'
+        default:
+          $ref: '#/components/responses/Failure'
+      security:
+      - adminSession: []
+        csrf: []
+components:
+  schemas:
+    ErrorCode:
+      type: string
+      enum:
+      - BAD_REQUEST
+      - VALIDATION_FAILED
+      - INVALID_CREDENTIALS
+      - UNAUTHORIZED
+      - ACCESS_TOKEN_EXPIRED
+      - ACCESS_TOKEN_INVALID
+      - REFRESH_TOKEN_INVALID
+      - REFRESH_TOKEN_REUSED
+      - ADMIN_SESSION_INVALID
+      - FORBIDDEN
+      - ACCOUNT_DISABLED
+      - CSRF_INVALID
+      - ORIGIN_NOT_ALLOWED
+      - PERMISSION_DENIED
+      - NOT_FOUND
+      - METHOD_NOT_ALLOWED
+      - NOT_ACCEPTABLE
+      - USERNAME_EXISTS
+      - ALREADY_REGISTERED
+      - CONFLICT
+      - PAYLOAD_TOO_LARGE
+      - UNSUPPORTED_MEDIA_TYPE
+      - TOO_MANY_REQUESTS
+      - INTERNAL_ERROR
+      - BAD_GATEWAY
+      - AUTH_SERVICE_UNAVAILABLE
+      - SERVICE_UNAVAILABLE
+      - GATEWAY_TIMEOUT
+      description: 'BAD_REQUEST 400 请求参数错误
+
+        VALIDATION_FAILED 400 请检查提交的字段
+
+        INVALID_CREDENTIALS 401 用户名或密码错误
+
+        UNAUTHORIZED 401 请先登录
+
+        ACCESS_TOKEN_EXPIRED 401 访问令牌已过期
+
+        ACCESS_TOKEN_INVALID 401 访问令牌无效
+
+        REFRESH_TOKEN_INVALID 401 刷新凭证无效或已过期
+
+        REFRESH_TOKEN_REUSED 401 刷新凭证已被使用
+
+        ADMIN_SESSION_INVALID 401 管理员会话已失效
+
+        FORBIDDEN 403 拒绝访问
+
+        ACCOUNT_DISABLED 403 账号已被禁用
+
+        CSRF_INVALID 403 CSRF校验失败
+
+        ORIGIN_NOT_ALLOWED 403 请求来源不可信
+
+        PERMISSION_DENIED 403 权限不足
+
+        NOT_FOUND 404 资源不存在
+
+        METHOD_NOT_ALLOWED 405 请求方法不支持
+
+        NOT_ACCEPTABLE 406 不支持请求的响应格式
+
+        USERNAME_EXISTS 409 用户名已存在
+
+        ALREADY_REGISTERED 409 已报名该活动
+
+        CONFLICT 409 资源状态冲突
+
+        PAYLOAD_TOO_LARGE 413 请求内容过大
+
+        UNSUPPORTED_MEDIA_TYPE 415 请求内容类型不支持
+
+        TOO_MANY_REQUESTS 429 请求过于频繁，请稍后重试
+
+        INTERNAL_ERROR 500 服务器内部错误
+
+        BAD_GATEWAY 502 上游服务响应异常
+
+        AUTH_SERVICE_UNAVAILABLE 503 认证服务暂不可用
+
+        SERVICE_UNAVAILABLE 503 服务暂不可用
+
+        GATEWAY_TIMEOUT 504 上游服务响应超时'
+    FieldError:
+      type: object
+      required:
+      - field
+      - code
+      - detail
+      properties:
+        field:
+          type: string
+        code:
+          type: string
+        detail:
+          type: string
+    ProblemDetail:
+      type: object
+      required:
+      - type
+      - title
+      - status
+      - detail
+      - code
+      properties:
+        type:
+          type: string
+          const: about:blank
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+        instance:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/FieldError'
+    LoginRequest:
+      type: object
+      required:
+      - username
+      - password
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+          format: password
+          writeOnly: true
+    RegisterRequest:
+      type: object
+      required:
+      - username
+      - password
+      - confirmPassword
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+          format: password
+          writeOnly: true
+        confirmPassword:
+          type: string
+          format: password
+          writeOnly: true
+    UserSummary:
+      type: object
+      required:
+      - userId
+      - username
+      - nickname
+      - avatarUrl
+      properties:
+        userId:
+          type: string
+        username:
+          type: string
+        nickname:
+          type:
+          - string
+          - 'null'
+        avatarUrl:
+          type:
+          - string
+          - 'null'
+    LoginResponse:
+      type: object
+      required:
+      - accessToken
+      - user
+      properties:
+        accessToken:
+          type: string
+        user:
+          $ref: '#/components/schemas/UserSummary'
+    AdminSummary:
+      type: object
+      required:
+      - adminId
+      - username
+      - nickname
+      - roles
+      properties:
+        adminId:
+          type: string
+        username:
+          type: string
+        nickname:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+    AdminSessionResponse:
+      type: object
+      required:
+      - csrfToken
+      - admin
+      properties:
+        csrfToken:
+          type: string
+        admin:
+          $ref: '#/components/schemas/AdminSummary'
+    UpdateUserProfileRequest:
+      type: object
+      properties:
+        nickname:
+          type:
+          - string
+          - 'null'
+        avatarUrl:
+          type:
+          - string
+          - 'null'
+        gender:
+          type:
+          - string
+          - 'null'
+        phone:
+          type:
+          - string
+          - 'null'
+        email:
+          type:
+          - string
+          - 'null'
+    UserProfile:
+      type: object
+      required:
+      - userId
+      - username
+      properties:
+        userId:
+          type: string
+        username:
+          type: string
+        nickname:
+          type:
+          - string
+          - 'null'
+        avatarUrl:
+          type:
+          - string
+          - 'null'
+        gender:
+          type:
+          - string
+          - 'null'
+        phone:
+          type:
+          - string
+          - 'null'
+        email:
+          type:
+          - string
+          - 'null'
+        status:
+          type: integer
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+    ActivityDto:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        summary:
+          type: string
+        coverUrl:
+          type: string
+        startTime:
+          type: string
+          format: date-time
+        endTime:
+          type: string
+          format: date-time
+        location:
+          type: string
+        speaker:
+          type: string
+        liveUrl:
+          type: string
+        replayUrl:
+          type: string
+        maxRegistrations:
+          type: integer
+        currentRegistrations:
+          type: integer
+        heat:
+          type: integer
+        status:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ActivityRegisterRequest:
+      type: object
+      properties:
+        activityId:
+          type: integer
+        channel:
+          type: string
+    ContentArticleDto:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        summary:
+          type: string
+        body:
+          type: string
+        coverUrl:
+          type: string
+        category:
+          type: string
+        author:
+          type: string
+        views:
+          type: integer
+        liveUrl:
+          type: string
+        replayUrl:
+          type: string
+        status:
+          type: integer
+        publishedAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ContentArticleDtoPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContentArticleDto'
+        total:
+          type: integer
+        page:
+          type: integer
+        size:
+          type: integer
+    AdminArticleUpsertRequest:
+      type: object
+      properties:
+        title:
+          type: string
+        summary:
+          type: string
+        body:
+          type: string
+        coverUrl:
+          type: string
+        category:
+          type: string
+        author:
+          type: string
+        status:
+          type: integer
+        liveUrl:
+          type: string
+        replayUrl:
+          type: string
+        publishedAt:
+          type: string
+          format: date-time
+    ExhibitorDto:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        logoUrl:
+          type: string
+        introduction:
+          type: string
+        website:
+          type: string
+        brand:
+          type: string
+        videoUrl:
+          type: string
+    ExhibitorDtoPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExhibitorDto'
+        total:
+          type: integer
+        page:
+          type: integer
+        size:
+          type: integer
+    AchievementDto:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        description:
+          type: string
+        fileUrl:
+          type: string
+    AchievementDtoPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AchievementDto'
+        total:
+          type: integer
+        page:
+          type: integer
+        size:
+          type: integer
+    ArticleSubmitRequest:
+      type: object
+      properties:
+        title:
+          type: string
+        summary:
+          type: string
+        body:
+          type: string
+        coverUrl:
+          type: string
+        category:
+          type: string
+    MaterialDto:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        speaker:
+          type: string
+        objectName:
+          type: string
+        contentType:
+          type: string
+        size:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+    MaterialDtoPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MaterialDto'
+        total:
+          type: integer
+        page:
+          type: integer
+        size:
+          type: integer
+    CreateMaterialRequest:
+      type: object
+      properties:
+        title:
+          type: string
+        speaker:
+          type: string
+        objectName:
+          type: string
+        contentType:
+          type: string
+        size:
+          type: integer
+    MediaAssetDto:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        summary:
+          type: string
+        type:
+          type: string
+        objectName:
+          type: string
+        coverUrl:
+          type: string
+        articleId:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+    MediaAssetDtoPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaAssetDto'
+        total:
+          type: integer
+        page:
+          type: integer
+        size:
+          type: integer
+    CreateMediaRequest:
+      type: object
+      properties:
+        title:
+          type: string
+        summary:
+          type: string
+        type:
+          type: string
+        objectName:
+          type: string
+        coverUrl:
+          type: string
+        articleId:
+          type: integer
+    PosterJobCreateResponse:
+      type: object
+      properties:
+        jobId:
+          type: string
+    PosterJobStatusResponse:
+      type: object
+      properties:
+        jobId:
+          type: string
+        status:
+          type: string
+        url:
+          type: string
+        errorMessage:
+          type: string
+        dispatchAttempts:
+          type: integer
+        dispatchLastError:
+          type: string
+        dispatchLastAttemptAt:
+          type: string
+          format: date-time
+        dispatchNextRetryAt:
+          type: string
+          format: date-time
+    AssetFileDto:
+      type: object
+      properties:
+        id:
+          type: integer
+        objectName:
+          type: string
+        bucket:
+          type: string
+        contentType:
+          type: string
+        size:
+          type: integer
+        ownerId:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        originalName:
+          type: string
+    PointsSummaryDto:
+      type: object
+      properties:
+        total:
+          type: integer
+        available:
+          type: integer
+        used:
+          type: integer
+    PointsTxnDto:
+      type: object
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+        points:
+          type: integer
+        note:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    PointsTxnDtoPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PointsTxnDto'
+        total:
+          type: integer
+        page:
+          type: integer
+        size:
+          type: integer
+    ActivityCheckinRequest:
+      type: object
+      properties:
+        activityId:
+          type: integer
+    CommentCreateRequest:
+      type: object
+      properties:
+        targetType:
+          type: string
+        targetId:
+          type: integer
+        content:
+          type: string
+    TargetActionRequest:
+      type: object
+      properties:
+        targetType:
+          type: string
+        targetId:
+          type: integer
+    ShareRequest:
+      type: object
+      properties:
+        targetType:
+          type: string
+        targetId:
+          type: integer
+        channel:
+          type: string
+    PaymentProduct:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        type:
+          type: string
+        price:
+          type: number
+        stock:
+          type: integer
+        description:
+          type: string
+        coverUrl:
+          type: string
+    PaymentOrder:
+      type: object
+      properties:
+        id:
+          type: integer
+        orderNo:
+          type: string
+        userId:
+          type: integer
+        productId:
+          type: integer
+        productName:
+          type: string
+        amount:
+          type: number
+        status:
+          type: string
+        channel:
+          type: string
+        payUrl:
+          type: string
+        tradeNo:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        paidAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    PaymentCallbackLog:
+      type: object
+      properties:
+        id:
+          type: integer
+        orderNo:
+          type: string
+        channel:
+          type: string
+        tradeNo:
+          type: string
+        payload:
+          type: string
+        success:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+  securitySchemes:
+    accessToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    userRefresh:
+      type: apiKey
+      in: cookie
+      name: refresh_token
+    adminSession:
+      type: apiKey
+      in: cookie
+      name: admin_session
+    csrf:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+  responses:
+    Http400:
+      description: BAD_REQUEST、VALIDATION_FAILED
+      headers:
+        X-Trace-Id:
+          description: 与请求日志关联的追踪 ID
+          schema:
+            type: string
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Http401:
+      description: INVALID_CREDENTIALS、UNAUTHORIZED、ACCESS_TOKEN_EXPIRED、ACCESS_TOKEN_INVALID、REFRESH_TOKEN_INVALID、REFRESH_TOKEN_REUSED、ADMIN_SESSION_INVALID
+      headers:
+        X-Trace-Id:
+          description: 与请求日志关联的追踪 ID
+          schema:
+            type: string
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Http403:
+      description: FORBIDDEN、ACCOUNT_DISABLED、CSRF_INVALID、ORIGIN_NOT_ALLOWED、PERMISSION_DENIED
+      headers:
+        X-Trace-Id:
+          description: 与请求日志关联的追踪 ID
+          schema:
+            type: string
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Http409:
+      description: USERNAME_EXISTS、ALREADY_REGISTERED、CONFLICT
+      headers:
+        X-Trace-Id:
+          description: 与请求日志关联的追踪 ID
+          schema:
+            type: string
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Http429:
+      description: TOO_MANY_REQUESTS
+      headers:
+        X-Trace-Id:
+          description: 与请求日志关联的追踪 ID
+          schema:
+            type: string
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Http500:
+      description: INTERNAL_ERROR
+      headers:
+        X-Trace-Id:
+          description: 与请求日志关联的追踪 ID
+          schema:
+            type: string
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Http503:
+      description: AUTH_SERVICE_UNAVAILABLE、SERVICE_UNAVAILABLE
+      headers:
+        X-Trace-Id:
+          description: 与请求日志关联的追踪 ID
+          schema:
+            type: string
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Failure:
+      description: 使用实际 HTTP 错误状态，code 标识业务原因
+      headers:
+        X-Trace-Id:
+          schema:
+            type: string
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'

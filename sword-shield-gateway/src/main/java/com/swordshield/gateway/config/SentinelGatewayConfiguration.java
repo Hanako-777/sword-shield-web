@@ -3,7 +3,6 @@ package com.swordshield.gateway.config;
 import com.alibaba.csp.sentinel.adapter.gateway.sc.callback.BlockRequestHandler;
 import com.alibaba.csp.sentinel.adapter.gateway.sc.callback.GatewayCallbackManager;
 import com.swordshield.common.ErrorCode;
-import com.swordshield.common.Response;
 import jakarta.annotation.PostConstruct;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
@@ -26,8 +25,8 @@ public class SentinelGatewayConfiguration {
         // 创建自定义的阻塞请求处理器，当请求被限流时返回429状态码和错误信息
         BlockRequestHandler blockRequestHandler = (exchange, ex) -> ServerResponse
                 .status(HttpStatus.TOO_MANY_REQUESTS)
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Response.error(ErrorCode.TOO_MANY_REQUESTS, "Too many requests, please try again later"));
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyValue(ErrorCode.TOO_MANY_REQUESTS.problem());
         // 设置全局的阻塞处理器
         GatewayCallbackManager.setBlockHandler(blockRequestHandler);
     }

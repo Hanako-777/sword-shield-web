@@ -1,6 +1,6 @@
 package com.swordshield.user;
 
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -78,8 +78,8 @@ public class AdminAuthServiceTest {
         Assertions.assertNotNull(loginRes.csrfToken());
 
         // 2. GET 校验无需 CSRF Token
-        Map<String, Object> getRes = service.validateSession(loginRes.sessionId(), "GET", null, null, true);
-        Assertions.assertEquals("1", getRes.get("adminId"));
+        var getRes = service.validateSession(loginRes.sessionId(), "GET", null, null, true);
+        Assertions.assertEquals("1", getRes.adminId());
         Mockito.verify(redis).expire("ss:admin:session:" + loginRes.sessionId(), Duration.ofHours(8));
 
         // 3. POST 缺少/错误 CSRF Token 拒绝
@@ -91,36 +91,45 @@ public class AdminAuthServiceTest {
                 service.validateSession(loginRes.sessionId(), "POST", loginRes.csrfToken(), "https://evil.com", true));
 
         // 5. POST 正确 Origin + 正确 CSRF Token 放行
-        Map<String, Object> postRes = service.validateSession(
+        var postRes = service.validateSession(
                 loginRes.sessionId(), "POST", loginRes.csrfToken(), "http://localhost:5173", true);
-        Assertions.assertEquals(List.of("ADMIN"), postRes.get("roles"));
+        Assertions.assertEquals(List.of("ADMIN"), postRes.roles());
 
         // 6. 第二台设备登录。禁用后第一台设备再次请求，只删除第一台的会话。
         AdminAuthService.AdminLoginResult secondDevice = service.login(
                 "admin", "admin123", "127.0.0.1", "http://localhost:5173");
+        var mvc = MockMvcBuilders.standaloneSetup(new AdminAuthController(service, false))
+                .setControllerAdvice(new com.swordshield.common.GlobalExceptionHandler()).build();
+        mvc.perform(get("/api/admin/auth/me").cookie(new Cookie("admin_session", loginRes.sessionId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.admin.adminId").value("1"))
+                .andExpect(jsonPath("$.csrfToken").value(loginRes.csrfToken()));
         admin.setStatus(0);
-        MockMvcBuilders.standaloneSetup(new AdminAuthController(service, false)).build()
-                .perform(post("/internal/admin/session/validate")
+        mvc.perform(put("/internal/admin/auth/verify")
                         .cookie(new Cookie("admin_session", loginRes.sessionId()))
-                        .header("X-Original-Method", "PUT")
                         .header("X-CSRF-Token", loginRes.csrfToken())
                         .header("Origin", "http://localhost:5173"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value(403))
-                .andExpect(jsonPath("$.data.reason").value("ADMIN_ACCOUNT_DISABLED"));
+                .andExpect(jsonPath("$.code").value("ACCOUNT_DISABLED"))
+                .andExpect(jsonPath("$.status").value(403));
         Assertions.assertEquals(Set.of("ss:admin:session:" + secondDevice.sessionId()), kvStore.keySet());
 
         // 7. 重新启用后，第二台设备沿用未到期的会话，第一台设备需要重新登录。
         admin.setStatus(1);
-        Map<String, Object> restored = service.validateSession(secondDevice.sessionId(), "GET", null, null, true);
-        Assertions.assertEquals("1", restored.get("adminId"));
+        var restored = service.validateSession(secondDevice.sessionId(), "GET", null, null, true);
+        Assertions.assertEquals("1", restored.adminId());
         Assertions.assertThrows(SecurityException.class, () ->
                 service.validateSession(loginRes.sessionId(), "GET", null, null, true));
 
         // 8. 第二台设备退出时校验 CSRF，退出后会话立即失效。
         Assertions.assertThrows(ForbiddenException.class, () ->
                 service.logout(secondDevice.sessionId(), "bad-csrf", "http://localhost:5173"));
-        service.logout(secondDevice.sessionId(), secondDevice.csrfToken(), "http://localhost:5173");
+        mvc.perform(post("/api/admin/auth/logout")
+                        .cookie(new Cookie("admin_session", secondDevice.sessionId()))
+                        .header("X-CSRF-Token", secondDevice.csrfToken())
+                        .header("Origin", "http://localhost:5173"))
+                .andExpect(status().isNoContent())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(""));
         Assertions.assertThrows(SecurityException.class, () ->
                 service.validateSession(secondDevice.sessionId(), "GET", null, null, true));
         Mockito.verify(redis, Mockito.never()).opsForSet();

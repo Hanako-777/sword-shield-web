@@ -636,9 +636,7 @@ function formatPayload(raw: string | null | undefined) {
 async function fetchSummary() {
   try {
     const { data } = await adminApi.get('/admin/logs/summary')
-    if (data.code === 0 && data.data) {
-      summary.value = data.data
-    }
+    summary.value = data
   } catch (err) {
     console.error('Failed to load log summary', err)
   }
@@ -657,14 +655,10 @@ async function fetchRuntimeLogs() {
     if (runtimeQuery.keyword.trim()) params.keyword = runtimeQuery.keyword.trim()
 
     const { data } = await adminApi.get('/admin/logs/runtime', { params })
-    if (data.code === 0 && data.data) {
-      runtimeLogs.value = data.data.items || []
-      runtimeTotalMatched.value = data.data.totalMatched || 0
-    } else {
-      ElMessage.error(data.message || '加载微服务运行日志失败')
-    }
+    runtimeLogs.value = data.items || []
+    runtimeTotalMatched.value = data.totalMatched || 0
   } catch (err: any) {
-    ElMessage.error(err?.response?.data?.message || '加载微服务运行日志失败')
+    ElMessage.error(err?.message || '加载微服务运行日志失败')
   } finally {
     runtimeLoading.value = false
   }
@@ -698,15 +692,11 @@ async function fetchAiLogs() {
     if (aiQuery.keyword.trim()) params.keyword = aiQuery.keyword.trim()
 
     const { data } = await adminApi.get('/admin/logs/ai', { params })
-    if (data.code === 0 && data.data) {
-      aiLogs.value = data.data.items || []
-      aiTotal.value = data.data.total || 0
-      aiModels.value = data.data.models || []
-    } else {
-      ElMessage.error(data.message || '加载 AI 问答日志失败')
-    }
+    aiLogs.value = data.items || []
+    aiTotal.value = data.total || 0
+    aiModels.value = data.models || []
   } catch (err: any) {
-    ElMessage.error(err?.response?.data?.message || '加载 AI 问答日志失败')
+    ElMessage.error(err?.message || '加载 AI 问答日志失败')
   } finally {
     aiLoading.value = false
   }
@@ -729,14 +719,10 @@ async function fetchPayLogs() {
     if (payQuery.success !== -1) params.success = payQuery.success
 
     const { data } = await adminApi.get('/admin/logs/payment-callbacks', { params })
-    if (data.code === 0 && data.data) {
-      payLogs.value = data.data.items || []
-      payTotal.value = data.data.total || 0
-    } else {
-      ElMessage.error(data.message || '加载支付回调日志失败')
-    }
+    payLogs.value = data.items || []
+    payTotal.value = data.total || 0
   } catch (err: any) {
-    ElMessage.error(err?.response?.data?.message || '加载支付回调日志失败')
+    ElMessage.error(err?.message || '加载支付回调日志失败')
   } finally {
     payLoading.value = false
   }

@@ -13,8 +13,8 @@ gateway:
       - /v3/api-docs/**
       - /api/*/v3/api-docs
       - /api/*/v3/api-docs/**
-      - /api/user/login
-      - /api/user/register
+      - /api/user/auth/login
+      - /api/user/auth/register
       - /api/activity/list**
       - /api/activity/detail**
       - /api/activity/statistics**

@@ -31,8 +31,6 @@
           <p>{{ item.summary }}</p>
         </div>
 
-
-
         <!-- Main Body -->
         <div class="article-body">
           <div class="typo-content" v-html="item.body"></div>
@@ -250,7 +248,6 @@ const liking = ref(false)
 const sharing = ref(false)
 const commentInputRef = ref<any>(null)
 
-
 const relatedMedia = ref<any[]>([])
 const mediaPreviewVisible = ref(false)
 const mediaPreviewUrl = ref('')
@@ -289,7 +286,6 @@ async function focusCommentBox() {
   commentInputRef.value?.focus?.()
 }
 
-
 async function fetchDetail() {
   const id = getRouteId()
   if (!id) {
@@ -298,8 +294,7 @@ async function fetchDetail() {
   }
 
   const { data } = await api.get('/content/article', { params: { id } })
-  if (data.code !== 0) throw new Error(data.message || '资讯加载失败')
-  item.value = data.data
+  item.value = data
   if (!item.value) return
 
   const token = localStorage.getItem('token')
@@ -307,23 +302,17 @@ async function fetchDetail() {
     const stateRes = await api.get('/interaction/likes/state', {
       params: { targetType: 'article', targetId: getTargetId() },
     })
-    if (stateRes.data.code === 0) {
-      likeCount.value = stateRes.data.data.count
-      liked.value = !!stateRes.data.data.liked
-    } else {
-      liked.value = false
-    }
+    likeCount.value = stateRes.data.count
+    liked.value = !!stateRes.data.liked
   }
 
   if (!token || !liked.value) {
     const likeCountRes = await api.get('/interaction/likes/count', {
       params: { targetType: 'article', targetId: getTargetId() },
     })
-    if (likeCountRes.data.code === 0) {
-      likeCount.value = likeCountRes.data.data.count
-    }
+    likeCount.value = likeCountRes.data.count
   }
-  
+
   // Load related media
   await loadRelatedMedia()
 }
@@ -333,26 +322,22 @@ async function loadRelatedMedia() {
     const { data } = await api.get('/content/media/by-article', {
       params: { articleId: getTargetId() }
     })
-    if (data.code === 0) {
-      relatedMedia.value = data.data
-      
-      // Load thumbnail URLs for all media
-      await Promise.all(relatedMedia.value.map(async (media: any) => {
-        try {
-          const { data: urlData } = await api.get('/file/presigned', {
-            params: {
-              objectName: media.objectName,
-              expireSeconds: 3600
-            }
-          })
-          if (urlData.code === 0) {
-            media.thumbnailUrl = urlData.data
+    relatedMedia.value = data
+
+    // Load thumbnail URLs for all media
+    await Promise.all(relatedMedia.value.map(async (media: any) => {
+      try {
+        const { data: urlData } = await api.get('/file/presigned', {
+          params: {
+            objectName: media.objectName,
+            expireSeconds: 3600
           }
-        } catch (error) {
-          console.error(`Failed to load thumbnail for ${media.id}`, error)
-        }
-      }))
-    }
+        })
+        media.thumbnailUrl = urlData
+      } catch (error) {
+        console.error(`Failed to load thumbnail for ${media.id}`, error)
+      }
+    }))
   } catch (error) {
     console.error('Failed to load related media', error)
   }
@@ -366,14 +351,12 @@ async function previewMedia(media: any) {
         expireSeconds: 600
       }
     })
-    
-    if (data.code === 0) {
-      mediaPreviewUrl.value = data.data
-      currentMedia.value = media
-      mediaPreviewVisible.value = true
-    }
+
+    mediaPreviewUrl.value = data
+    currentMedia.value = media
+    mediaPreviewVisible.value = true
   } catch (error) {
-    ElMessage.error('获取预览链接失败')
+    ElMessage.error(error instanceof Error ? error.message : '获取预览链接失败')
   }
 }
 
@@ -386,25 +369,21 @@ async function fetchComments() {
       size: 10 
     } 
   })
-  if (data.code !== 0) throw new Error(data.message || '评论加载失败')
-  if (data.code === 0) {
-    comments.value = data.data.items
-    const token = localStorage.getItem('token')
-    await Promise.all(comments.value.map(async (c: any) => {
-      c._liking = false
-      c.isLiked = false
-      if (token) {
-        const { data: state } = await api.get('/interaction/likes/state', { params: { targetType: 'comment', targetId: c.id } })
-        if (state?.code === 0) {
-          c.likeCount = state?.data?.count ?? 0
-          c.isLiked = !!state?.data?.liked
-          return
-        }
-      }
-      const { data: cnt } = await api.get('/interaction/likes/count', { params: { targetType: 'comment', targetId: c.id } })
-      c.likeCount = cnt?.data?.count ?? 0
-    }))
-  }
+
+  comments.value = data.items
+  const token = localStorage.getItem('token')
+  await Promise.all(comments.value.map(async (c: any) => {
+    c._liking = false
+    c.isLiked = false
+    if (token) {
+      const { data: state } = await api.get('/interaction/likes/state', { params: { targetType: 'comment', targetId: c.id } })
+      c.likeCount = state?.count ?? 0
+      c.isLiked = !!state?.liked
+      return
+    }
+    const { data: cnt } = await api.get('/interaction/likes/count', { params: { targetType: 'comment', targetId: c.id } })
+    c.likeCount = cnt?.count ?? 0
+  }))
 }
 
 async function postComment() {
@@ -414,28 +393,24 @@ async function postComment() {
     router.push('/login')
     return
   }
-  
+
   if (!comment.value.trim()) {
     ElMessage.warning('请输入评论内容')
     return
   }
-  
+
   commenting.value = true
   try {
-    const { data } = await api.post('/interaction/comment', { 
+    await api.post('/interaction/comment', {
       targetType: 'article', 
       targetId: getTargetId(), 
       content: comment.value 
     })
-    if (data.code === 0) {
-      comment.value = ''
-      ElMessage.success('评论成功')
-      await loadComments()
-    } else {
-      ElMessage.error(data.message || '评论失败')
-    }
+    comment.value = ''
+    ElMessage.success('评论成功')
+    await loadComments()
   } catch (error) {
-    ElMessage.error('评论失败，请稍后重试')
+    ElMessage.error(error instanceof Error ? error.message : '评论失败，请稍后重试')
   } finally {
     commenting.value = false
   }
@@ -448,34 +423,26 @@ async function like() {
     router.push('/login')
     return
   }
-  
+
   // Prevent multiple simultaneous clicks
   if (liking.value) return
-  
+
   liking.value = true
   try {
     if (liked.value) {
       const { data } = await api.post('/interaction/unlike', { targetType: 'article', targetId: getTargetId() })
-      if (data.code === 0) {
-        likeCount.value = data.data.count
-        liked.value = false
-        ElMessage.success('已取消点赞')
-      } else {
-        ElMessage.error(data.message || '操作失败')
-      }
+      likeCount.value = data.count
+      liked.value = false
+      ElMessage.success('已取消点赞')
       return
     }
 
     const { data } = await api.post('/interaction/like', { targetType: 'article', targetId: getTargetId() })
-    if (data.code === 0) {
-      likeCount.value = data.data.count
-      liked.value = true
-      ElMessage.success('点赞成功')
-    } else {
-      ElMessage.error(data.message || '操作失败')
-    }
+    likeCount.value = data.count
+    liked.value = true
+    ElMessage.success('点赞成功')
   } catch (error) {
-    ElMessage.error('操作失败，请稍后重试')
+    ElMessage.error(error instanceof Error ? error.message : '操作失败，请稍后重试')
   } finally {
     liking.value = false
   }
@@ -505,11 +472,7 @@ async function share() {
       targetId: getTargetId(),
       channel: 'link'
     })
-    if (data.code === 0) {
-      ElMessage.success('已复制链接，分享成功')
-    } else {
-      ElMessage.error(data.message || '分享失败')
-    }
+    ElMessage.success('已复制链接，分享成功')
     // Generate poster
     const nickname = localStorage.getItem('username') || '参会者'
     const params = new URLSearchParams()
@@ -517,10 +480,7 @@ async function share() {
     params.set('subtitle', `来自 ${nickname} 的分享`)
     ElMessage.info('海报生成中，请稍候...')
     const posterJob = await api.post('/content/poster', params, { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })
-    if (posterJob.data.code !== 0) {
-      throw new Error(posterJob.data.message || '海报任务提交失败')
-    }
-    const jobId = posterJob.data?.data?.jobId
+    const jobId = posterJob.data?.jobId
     if (!jobId) {
       throw new Error('海报任务返回 jobId 为空')
     }
@@ -529,16 +489,13 @@ async function share() {
     let posterUrl = ''
     while (Date.now() - start < 30_000) {
       const { data: statusRes } = await api.get(`/content/poster/jobs/${jobId}`)
-      if (statusRes.code !== 0) {
-        throw new Error(statusRes.message || '查询海报任务失败')
-      }
-      const status = statusRes?.data?.status
+      const status = statusRes?.status
       if (status === 'SUCCESS') {
-        posterUrl = statusRes?.data?.url || ''
+        posterUrl = statusRes?.url || ''
         break
       }
       if (status === 'FAILED') {
-        throw new Error(statusRes?.data?.errorMessage || '海报生成失败')
+        throw new Error(statusRes?.errorMessage || '海报生成失败')
       }
       await new Promise((r) => setTimeout(r, 1000))
     }
@@ -569,34 +526,26 @@ async function likeComment(c: any) {
     router.push('/login')
     return
   }
-  
+
   // Prevent multiple simultaneous clicks
   if (c._liking) return
-  
+
   c._liking = true
   try {
     if (c.isLiked) {
       const { data } = await api.post('/interaction/unlike', { targetType: 'comment', targetId: c.id })
-      if (data.code === 0) {
-        c.likeCount = data.data.count
-        c.isLiked = false
-        ElMessage.success('已取消点赞')
-      } else {
-        ElMessage.error(data.message || '操作失败')
-      }
+      c.likeCount = data.count
+      c.isLiked = false
+      ElMessage.success('已取消点赞')
       return
     }
 
     const { data } = await api.post('/interaction/like', { targetType: 'comment', targetId: c.id })
-    if (data.code === 0) {
-      c.likeCount = data.data.count
-      c.isLiked = true
-      ElMessage.success('点赞成功')
-    } else {
-      ElMessage.error(data.message || '操作失败')
-    }
+    c.likeCount = data.count
+    c.isLiked = true
+    ElMessage.success('点赞成功')
   } catch (error) {
-    ElMessage.error('操作失败，请稍后重试')
+    ElMessage.error(error instanceof Error ? error.message : '操作失败，请稍后重试')
   } finally {
     c._liking = false
   }

@@ -69,11 +69,7 @@ async function loadExhibitors() {
   try {
     const { data } = await api.get('/content/exhibitors', { params: { page: 0, size: 12 }, signal })
     if (signal.aborted) return
-    if (data.code === 0) {
-      exhibitors.value = (data.data?.items || []).filter((item: { logoUrl?: string }) => item.logoUrl)
-    } else {
-      error.value = data.message || '参展单位加载失败，请稍后重试'
-    }
+    exhibitors.value = (data?.items || []).filter((item: { logoUrl?: string }) => item.logoUrl)
   } catch (err: any) {
     if (!signal.aborted) {
       console.error('加载参展单位失败', err)

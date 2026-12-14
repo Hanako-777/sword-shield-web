@@ -161,7 +161,7 @@ async function loadChannels() {
     const { data } = await api.get('/activity/statistics/channels', {
       params: { id: channelActivityId.value }
     })
-    if (data.code === 0) channelRaw.value = data.data || {}
+    channelRaw.value = data || {}
   } catch {
     channelRaw.value = {}
   } finally {
@@ -209,17 +209,13 @@ async function loadStatistics() {
   loading.value = true
   try {
     const { data } = await api.get('/activity/statistics/all')
-    if (data.code === 0) {
-      activities.value = data.data
-      if (activities.value.length && !channelActivityId.value) {
-        channelActivityId.value = activities.value[0].activityId
-        await loadChannels()
-      }
-    } else {
-      ElMessage.error(data.message || '加载统计数据失败')
+    activities.value = data
+    if (activities.value.length && !channelActivityId.value) {
+      channelActivityId.value = activities.value[0].activityId
+      await loadChannels()
     }
   } catch (error) {
-    ElMessage.error('加载统计数据失败，请稍后重试')
+    ElMessage.error(error instanceof Error ? error.message : '加载统计数据失败，请稍后重试')
   } finally {
     loading.value = false
   }

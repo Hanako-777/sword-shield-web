@@ -1,7 +1,8 @@
 package com.swordshield.gateway.config;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.databind.JsonNode;
+import com.swordshield.common.BusinessException;
+import org.springframework.http.HttpMethod;
 import com.swordshield.common.ErrorCode;
 import java.time.Duration;
 import java.util.List;
@@ -48,11 +49,10 @@ public final class AdminSessionAuthentication implements ReactiveAuthenticationM
     public Mono<Authentication> authenticate(Authentication authentication) {
         var credentials = (SessionCredentials) authentication.getCredentials();
 
-        // 1. 固定用 POST 校验会话，只传凭证和原请求方法，不转发业务请求体。
-        return identity.post().uri("/internal/admin/session/validate")
-                .accept(MediaType.APPLICATION_JSON)
+        // 1. 沿用原始方法校验会话，只传凭证和原请求方法，不转发业务请求体。
+        return identity.method(HttpMethod.valueOf(credentials.method())).uri("/internal/admin/auth/verify")
+                .accept(MediaType.APPLICATION_JSON, MediaType.APPLICATION_PROBLEM_JSON)
                 .cookie(SESSION_COOKIE, credentials.sessionId())
-                .header("X-Original-Method", credentials.method())
                 .headers(headers -> {
                     headers.addAll(CSRF_HEADER, credentials.csrf());
                     headers.addAll(HttpHeaders.ORIGIN, credentials.origin());
@@ -60,71 +60,62 @@ public final class AdminSessionAuthentication implements ReactiveAuthenticationM
                 .exchangeToMono(response -> {
                     int status = response.statusCode().value();
                     if (status == 401) {
-                        return Mono.error(rejection(status));
+                        return Mono.error(new BadCredentialsException("后台会话无效"));
                     }
                     if (status == 403) {
-                        // 禁用账号和普通拒绝共用 403，保留 Identity 提供的原因供前端判断。
-                        return response.bodyToMono(JsonNode.class)
-                                .map(body -> new SessionForbiddenException(body.path("data").path("reason").textValue()))
-                                .defaultIfEmpty(new SessionForbiddenException(null))
-                                .flatMap(Mono::error);
+                        return response.bodyToMono(Rejection.class)
+                                .filter(problem -> problem.code() != null && problem.code().status == HttpStatus.FORBIDDEN)
+                                .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.BAD_GATEWAY)))
+                                .flatMap(problem -> Mono.error(new SessionForbiddenException(problem.code())));
                     }
                     if (status != 200) {
-                        return Mono.error(new ResponseStatusException(
-                                status == 503 ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.BAD_GATEWAY));
+                        return Mono.error(new BusinessException(ErrorCode.AUTH_SERVICE_UNAVAILABLE));
                     }
 
-                    // 2. HTTP 200 时继续检查业务码和身份。Identity 的通用错误处理会在 JSON 中返回 401 或 403。
-                    return response.bodyToMono(ValidationResponse.class)
+                    // 2. 成功只读取直出的管理员身份，空响应不能放行业务请求。
+                    return response.bodyToMono(Identity.class)
                             .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.BAD_GATEWAY)))
                             .map(this::verifiedIdentity);
                 })
                 .timeout(Duration.ofSeconds(3))
+                .onErrorMap(error -> error instanceof java.util.concurrent.TimeoutException
+                                || error instanceof org.springframework.web.reactive.function.client.WebClientRequestException,
+                        error -> new BusinessException(ErrorCode.AUTH_SERVICE_UNAVAILABLE))
                 .onErrorMap(DecodingException.class,
                         error -> new ResponseStatusException(HttpStatus.BAD_GATEWAY, null, error));
     }
 
     /** 根据校验结果创建已认证身份，或者保留 Identity 的拒绝状态。 */
-    private Authentication verifiedIdentity(ValidationResponse response) {
-        if (Integer.valueOf(401).equals(response.code()) || Integer.valueOf(403).equals(response.code())) {
-            throw rejection(response.code());
-        }
-        Identity admin = response.data();
-        if (!Integer.valueOf(ErrorCode.OK.code).equals(response.code()) || admin == null
-                || admin.adminId() <= 0 || admin.roles() == null || admin.roles().isEmpty()
+    private Authentication verifiedIdentity(Identity admin) {
+        if (admin.adminId() <= 0 || admin.roles() == null || admin.roles().isEmpty()
                 || admin.roles().stream().anyMatch(role -> role == null || role.isBlank())) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
         }
         if (!admin.roles().contains("ADMIN")) {
-            throw new SessionForbiddenException(null);
+            throw new SessionForbiddenException(ErrorCode.PERMISSION_DENIED);
         }
 
         // 转发业务请求时只需要身份和角色，认证结果里不再保留 Cookie 或 CSRF 证明。
         return new PreAuthenticatedAuthenticationToken(admin, null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
     }
 
-    /** 将认证失败交给网关安全链的 JSON 响应处理。 */
-    private static AuthenticationException rejection(int code) {
-        return code == 403 ? new SessionForbiddenException(null) : new BadCredentialsException("后台会话无效");
-    }
-
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Identity(long adminId, List<String> roles) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    private record ValidationResponse(Integer code, Identity data) {}
+    private record Rejection(ErrorCode code) {}
 
     private record SessionCredentials(String sessionId, String method, List<String> csrf, List<String> origin) {}
 
     static final class SessionForbiddenException extends AuthenticationException {
-        private final String reason;
+        private final ErrorCode reason;
 
-        SessionForbiddenException(String reason) {
+        SessionForbiddenException(ErrorCode reason) {
             super("后台会话校验被拒绝");
             this.reason = reason;
         }
 
-        String reason() {
+        ErrorCode reason() {
             return reason;
         }
     }

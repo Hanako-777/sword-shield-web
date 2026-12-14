@@ -381,12 +381,8 @@ async function loadMyActivities() {
     const { data } = await api.get('/activity/my-registrations', {
       params: { page: 0, size: 5 }
     })
-    if (data.code === 0) {
-      myActivities.value = data.data?.items || []
-      myActivitiesTotal.value = data.data?.total || 0
-    } else {
-      myActivitiesError.value = data.message || '加载已报名活动失败，请稍后重试'
-    }
+    myActivities.value = data?.items || []
+    myActivitiesTotal.value = data?.total || 0
   } catch (error: any) {
     if (error.response?.status !== 401) {
       console.error('Failed to load registered activities:', error)
@@ -415,10 +411,7 @@ async function generatePoster() {
     ElMessage.info('海报生成中，请稍候...')
 
     const { data: createRes } = await api.post('/content/poster', params)
-    if (createRes.code !== 0) {
-      throw new Error(createRes.message || '海报任务提交失败')
-    }
-    const jobId = createRes?.data?.jobId
+    const jobId = createRes?.jobId
     if (!jobId) {
       throw new Error('海报任务返回 jobId 为空')
     }
@@ -426,16 +419,13 @@ async function generatePoster() {
     const start = Date.now()
     while (Date.now() - start < 30_000) {
       const { data: statusRes } = await api.get(`/content/poster/jobs/${jobId}`)
-      if (statusRes.code !== 0) {
-        throw new Error(statusRes.message || '查询海报任务失败')
-      }
-      const status = statusRes?.data?.status
+      const status = statusRes?.status
       if (status === 'SUCCESS') {
-        posterUrl.value = statusRes?.data?.url || ''
+        posterUrl.value = statusRes?.url || ''
         break
       }
       if (status === 'FAILED') {
-        throw new Error(statusRes?.data?.errorMessage || '海报生成失败')
+        throw new Error(statusRes?.errorMessage || '海报生成失败')
       }
       await new Promise((r) => setTimeout(r, 1000))
     }
@@ -461,7 +451,7 @@ async function copyPosterUrl() {
     await navigator.clipboard.writeText(posterUrl.value)
     ElMessage.success('已复制链接')
   } catch (e) {
-    ElMessage.error('复制失败，请手动复制')
+    ElMessage.error(e instanceof Error ? e.message : '复制失败，请手动复制')
   }
 }
 

@@ -124,8 +124,8 @@ import { computed, ref, onMounted } from 'vue'
 import adminApi, { adminSession } from '../../adminApi'
 import Icon from '../../components/ui/Icon.vue'
 
-const adminUsername = computed(() => adminSession.value?.username || '')
-const adminNickname = computed(() => adminSession.value?.nickname || '')
+const adminUsername = computed(() => adminSession.value?.admin.username || '')
+const adminNickname = computed(() => adminSession.value?.admin.nickname || '')
 
 const stats = ref({
   totalActivities: 0,
@@ -143,25 +143,20 @@ const payment = ref({
 async function loadStats() {
   try {
     const { data } = await adminApi.get('/admin/activities')
-    
-    if (data.code === 0) {
-      const activities = data.data
-      stats.value.totalActivities = activities.length
-      stats.value.activeActivities = activities.filter((a: any) => a.status === 1).length
-      stats.value.totalRegistrations = activities.reduce((sum: number, a: any) => sum + (a.currentRegistrations || 0), 0)
-      stats.value.totalHeat = activities.reduce((sum: number, a: any) => sum + (a.heat || 0), 0)
-    }
+    const activities = data
+    stats.value.totalActivities = activities.length
+    stats.value.activeActivities = activities.filter((a: any) => a.status === 1).length
+    stats.value.totalRegistrations = activities.reduce((sum: number, a: any) => sum + (a.currentRegistrations || 0), 0)
+    stats.value.totalHeat = activities.reduce((sum: number, a: any) => sum + (a.heat || 0), 0)
   } catch (error) {
     console.error('Failed to load stats', error)
   }
 
   try {
     const { data } = await adminApi.get('/payment/admin/statistics')
-    if (data.code === 0) {
-      payment.value.revenue = data.data.revenue
-      payment.value.paidOrders = data.data.paidOrders
-      payment.value.conversionRate = data.data.conversionRate
-    }
+    payment.value.revenue = data.revenue
+    payment.value.paidOrders = data.paidOrders
+    payment.value.conversionRate = data.conversionRate
   } catch (error) {
     console.error('Failed to load payment stats', error)
   }

@@ -93,11 +93,9 @@ async function toggle() {
 async function loadStatus() {
   try {
     const { data } = await api.get('/ai/status')
-    if (data.code === 0 && data.data) {
-      modeLabel.value = data.data.mode === 'llm'
-        ? `在线问答 · ${data.data.model}`
-        : '会务知识库'
-    }
+    modeLabel.value = data.mode === 'llm'
+      ? `在线问答 · ${data.model}`
+      : '会务知识库'
   } catch {
     modeLabel.value = '会务知识库'
   }
@@ -114,17 +112,13 @@ async function send(text?: string) {
 
   try {
     const { data } = await api.post('/ai/chat', { message: content, sessionId })
-    if (data.code === 0) {
-      messages.value.push({ role: 'assistant', content: data.data.answer })
-      if (Array.isArray(data.data.suggestions) && data.data.suggestions.length) {
-        suggestions.value = data.data.suggestions
-      }
-      modeLabel.value = data.data.mode === 'llm' ? '在线问答' : '会务知识库'
-    } else {
-      messages.value.push({ role: 'assistant', content: data.message || '服务暂时不可用，请稍后再试。' })
+    messages.value.push({ role: 'assistant', content: data.answer })
+    if (Array.isArray(data.suggestions) && data.suggestions.length) {
+      suggestions.value = data.suggestions
     }
-  } catch {
-    ElMessage.error('咨询服务暂时不可用')
+    modeLabel.value = data.mode === 'llm' ? '在线问答' : '会务知识库'
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '咨询服务暂时不可用')
     messages.value.push({ role: 'assistant', content: '网络连接异常，请稍后再试。' })
   } finally {
     loading.value = false

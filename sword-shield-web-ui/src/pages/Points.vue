@@ -61,6 +61,7 @@
 </template>
 
 <script setup lang="ts">
+import { ElMessage } from 'element-plus'
 /**
  * 积分页。
  *
@@ -86,19 +87,15 @@ const isLoggedIn = computed(() => !!localStorage.getItem('token'))
 
 async function loadPoints() {
   const { data } = await api.get('/user/points')
-  if (data.code === 0) {
-    totalPoints.value = data.data.total ?? 0
-  }
+  totalPoints.value = data.total ?? 0
 }
 
 async function loadTxns() {
   const { data } = await api.get('/user/points/txns', {
     params: { page: page.value - 1, size: size.value }
   })
-  if (data.code === 0) {
-    txns.value = data.data.items ?? []
-    total.value = data.data.total ?? 0
-  }
+  txns.value = data.items ?? []
+  total.value = data.total ?? 0
 }
 
 function formatDate(dateStr: string) {
@@ -118,6 +115,8 @@ async function reload() {
   loading.value = true
   try {
     await Promise.all([loadPoints(), loadTxns()])
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '加载失败，请稍后重试')
   } finally {
     loading.value = false
   }

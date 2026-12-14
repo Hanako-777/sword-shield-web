@@ -39,12 +39,11 @@ export async function readPages<T extends { id: number }>(
   let received = 0
   for (let page = 0; ; page++) {
     const { data } = await api.get(path, { params: { ...params, page, size: 50 }, signal })
-    if (data.code !== 0) throw new Error(data.message)
-    const batch: T[] = data.data.items
+    const batch: T[] = data.items
     const previousSize = records.size
     batch.forEach(item => records.set(item.id, item))
     received += batch.length
-    if (received >= data.data.total || records.size === previousSize) break
+    if (received >= data.total || records.size === previousSize) break
   }
   return [...records.values()]
 }

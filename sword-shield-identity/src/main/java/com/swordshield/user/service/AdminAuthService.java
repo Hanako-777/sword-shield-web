@@ -1,5 +1,8 @@
 package com.swordshield.user.service;
 
+import com.swordshield.common.ErrorCode;
+import com.swordshield.common.BusinessException;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.swordshield.common.ForbiddenException;
 import com.swordshield.user.domain.AdminUser;
@@ -66,14 +69,14 @@ public class AdminAuthService {
 
         try {
             AdminUser admin = adminUserRepo.findByUsername(username)
-                    .orElseThrow(() -> new IllegalArgumentException("管理员用户名或密码错误"));
+                    .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_CREDENTIALS));
 
             if (!encoder.matches(password, admin.getPasswordHash())) {
-                throw new IllegalArgumentException("管理员用户名或密码错误");
+                throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
             }
 
             if (admin.getStatus() == null || admin.getStatus() != 1) {
-                throw new ForbiddenException("管理员账号已被禁用");
+                throw new ForbiddenException(ErrorCode.ACCOUNT_DISABLED);
             }
 
             String sessionId = randomHex(32);
@@ -82,7 +85,7 @@ public class AdminAuthService {
             loginSecurityService.onLoginSuccess(rateKey);
 
             return new AdminLoginResult(sessionId, csrfToken, toProfile(admin, csrfToken));
-        } catch (IllegalArgumentException e) {
+        } catch (BusinessException e) {
             loginSecurityService.onLoginFailure(rateKey, clientIp);
             throw e;
         }
@@ -97,7 +100,7 @@ public class AdminAuthService {
      * @param origin      请求头中的 Origin
      * @param enforceCsrf 是否对写操作强制校验 Origin 与 CSRF Token
      */
-    public Map<String, Object> validateSession(String sessionId,
+    public AdminProfile validateSession(String sessionId,
                                                String httpMethod,
                                                String csrfHeader,
                                                String origin,
@@ -118,7 +121,7 @@ public class AdminAuthService {
 
         if (enforceCsrf && writeRequest) {
             if (!constantTimeEquals(record.csrfToken(), csrfHeader)) {
-                throw new ForbiddenException("CSRF 校验失败");
+                throw new ForbiddenException(ErrorCode.CSRF_INVALID);
             }
         }
 
@@ -131,7 +134,7 @@ public class AdminAuthService {
         if (admin.getStatus() == null || admin.getStatus() != 1) {
             // 账号重新启用后，未触发禁用校验的设备可以继续使用未到期的会话。
             redis.delete(sessionKey(sessionId));
-            throw new DisabledAdminSessionException();
+            throw new ForbiddenException(ErrorCode.ACCOUNT_DISABLED);
         }
 
         redis.expire(sessionKey(sessionId), SESSION_TTL);
@@ -153,7 +156,7 @@ public class AdminAuthService {
             return;
         }
         if (!constantTimeEquals(record.csrfToken(), csrfHeader)) {
-            throw new ForbiddenException("CSRF 校验失败");
+            throw new ForbiddenException(ErrorCode.CSRF_INVALID);
         }
         redis.delete(sessionKey(sessionId));
     }
@@ -165,7 +168,7 @@ public class AdminAuthService {
         String normalized = normalizeOrigin(origin);
         if (!allowedOrigins.contains(normalized)) {
             log.warn("Blocked admin request from untrusted origin: {}", origin);
-            throw new ForbiddenException("非法的请求来源");
+            throw new ForbiddenException(ErrorCode.ORIGIN_NOT_ALLOWED);
         }
     }
 
@@ -173,7 +176,7 @@ public class AdminAuthService {
         try {
             String json = objectMapper.writeValueAsString(new SessionRecord(adminId, csrfToken));
             redis.opsForValue().set(sessionKey(sessionId), json, SESSION_TTL);
-        } catch (Exception e) {
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             throw new IllegalStateException("写入管理员会话失败", e);
         }
     }
@@ -190,20 +193,18 @@ public class AdminAuthService {
             }
             return record;
         } catch (Exception e) {
-            log.warn("Invalid admin session payload in Redis for key={}", sessionKey(sessionId));
+            log.warn("管理员会话内容无法解析");
             return null;
         }
     }
 
-    private Map<String, Object> toProfile(AdminUser admin, String csrfToken) {
-        Map<String, Object> map = new LinkedHashMap<>();
-        map.put("adminId", String.valueOf(admin.getId()));
-        map.put("username", admin.getUsername());
-        map.put("nickname", admin.getNickname() != null ? admin.getNickname() : admin.getUsername());
-        map.put("roles", List.of("ADMIN"));
-        map.put("csrfToken", csrfToken);
-        return map;
+    /** 从当前管理员记录构建会话摘要。 */
+    private AdminProfile toProfile(AdminUser admin, String csrfToken) {
+        String nickname = admin.getNickname() != null ? admin.getNickname() : admin.getUsername();
+        return new AdminProfile(admin.getId().toString(), admin.getUsername(), nickname, List.of("ADMIN"), csrfToken);
     }
+
+    public record AdminProfile(String adminId, String username, String nickname, List<String> roles, String csrfToken) {}
 
     private boolean isWriteMethod(String method) {
         if (!StringUtils.hasText(method)) {
@@ -253,14 +254,7 @@ public class AdminAuthService {
         return s.toLowerCase(Locale.ROOT);
     }
 
-    /** 已登录的管理员被禁用，客户端需要退出后台。 */
-    public static final class DisabledAdminSessionException extends ForbiddenException {
-        private DisabledAdminSessionException() {
-            super("管理员账号已被禁用");
-        }
-    }
-
     public record SessionRecord(Long adminId, String csrfToken) {}
 
-    public record AdminLoginResult(String sessionId, String csrfToken, Map<String, Object> profile) {}
+    public record AdminLoginResult(String sessionId, String csrfToken, AdminProfile profile) {}
 }

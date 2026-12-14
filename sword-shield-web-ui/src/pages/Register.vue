@@ -60,14 +60,15 @@
 /**
  * 用户注册页。
  *
- * - 提交用户名/密码/确认密码完成注册，成功后跳转到登录页。
+ * - 提交用户名/密码/确认密码完成注册，成功后直接登录。
  *
  * 依赖接口：
- * - POST `/user/register`
+ * - POST `/user/auth/register`
  */
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import api from '../api'
+import api, { saveLogin } from '../api'
+import type { components } from '../generated/openapi'
 import { ElMessage } from 'element-plus'
 
 const router = useRouter()
@@ -87,15 +88,12 @@ async function register() {
   
   loading.value = true
   try {
-    const { data } = await api.post('/user/register', form)
-    if (data.code === 0) {
-      ElMessage.success('注册成功，请登录')
-      router.push('/login')
-    } else {
-      ElMessage.error(data.message || '注册失败')
-    }
+    const { data } = await api.post<components['schemas']['LoginResponse']>('/user/auth/register', form)
+    saveLogin(data)
+    ElMessage.success('注册成功')
+    router.push('/')
   } catch (error) {
-    ElMessage.error('注册失败，请稍后重试')
+    ElMessage.error(error instanceof Error ? error.message : '请求失败，请稍后重试')
   } finally {
     loading.value = false
   }

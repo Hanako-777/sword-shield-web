@@ -102,8 +102,7 @@ onMounted(() => {
 function loadProducts() {
   return readProducts(async () => {
     const { data } = await api.get('/payment/products')
-    if (data.code !== 0) throw new Error(data.message || '商品加载失败')
-    products.value = data.data
+    products.value = data
   }, '商品加载失败')
 }
 
@@ -115,15 +114,11 @@ async function buy(p: Product) {
   }
   try {
     const { data } = await api.post('/payment/orders', { productId: p.id, channel: 'MOCK' })
-    if (data.code === 0) {
-      current.value = data.data
-      await initiatePay()
-      cashierOpen.value = true
-    } else {
-      ElMessage.error(data.message || '下单失败')
-    }
-  } catch {
-    ElMessage.error('下单失败，请稍后再试')
+    current.value = data
+    await initiatePay()
+    cashierOpen.value = true
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '下单失败，请稍后再试')
   }
 }
 
@@ -131,7 +126,7 @@ async function initiatePay() {
   if (!current.value) return
   try {
     const { data } = await api.post(`/payment/orders/${current.value.orderNo}/pay`)
-    if (data.code === 0) current.value = { ...current.value, ...data.data }
+    current.value = { ...current.value, ...data }
   } catch {
     // 收银台仍可展示，支付动作单独报错
   }
@@ -146,15 +141,11 @@ async function confirmPay() {
   if (!current.value) return
   try {
     const { data } = await api.post(`/payment/orders/${current.value.orderNo}/confirm`)
-    if (data.code === 0) {
-      current.value = data.data
-      ElMessage.success('支付成功，订单已更新为已支付')
-      await loadProducts()
-    } else {
-      ElMessage.error(data.message || '支付失败')
-    }
-  } catch {
-    ElMessage.error('支付失败，请稍后再试')
+    current.value = data
+    ElMessage.success('支付成功，订单已更新为已支付')
+    await loadProducts()
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '支付失败，请稍后再试')
   }
 }
 
@@ -166,16 +157,12 @@ async function mockCallback() {
       tradeNo: 'MOCK-TRADE-' + Date.now(),
       amount: current.value.amount
     })
-    if (data.code === 0) {
-      ElMessage.success('第三方回调已处理（重复回调会自动幂等）')
-      const detail = await api.get(`/payment/orders/${current.value.orderNo}`)
-      if (detail.data.code === 0) current.value = detail.data.data
-      await loadProducts()
-    } else {
-      ElMessage.error(data.message || '回调处理失败')
-    }
-  } catch {
-    ElMessage.error('回调处理失败')
+    ElMessage.success('第三方回调已处理（重复回调会自动幂等）')
+    const detail = await api.get(`/payment/orders/${current.value.orderNo}`)
+    current.value = detail.data
+    await loadProducts()
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '回调处理失败')
   }
 }
 

@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "generate:api": "openapi-typescript ../openapi/openapi.yaml --enum -o src/generated/openapi.ts",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview"
@@ -19,6 +20,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^5.0.0",
+    "openapi-typescript": "^7.13.0",
     "typescript": "^5.5.0",
     "vite": "^5.4.0"
   }

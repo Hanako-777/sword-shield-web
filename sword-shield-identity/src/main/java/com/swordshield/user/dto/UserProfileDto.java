@@ -12,7 +12,7 @@ import java.time.Instant;
 @Data
 public class UserProfileDto {
     /** 用户 ID。 */
-    private Long id;
+    private String userId;
 
     /** 用户名。 */
     private String username;

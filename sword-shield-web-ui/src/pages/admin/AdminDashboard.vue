@@ -136,16 +136,12 @@ async function logout() {
 
   // Identity 确认销毁会话后，再清除页面中的管理员身份。
   try {
-    const { data } = await adminApi.post('/admin/auth/logout')
-    if (data.code !== 0) {
-      ElMessage.error(data.message || '退出失败，请稍后重试')
-      return
-    }
+    await adminApi.post('/admin/auth/logout')
     adminSession.value = null
     ElMessage.success('已退出登录')
     router.push('/admin/login')
-  } catch {
-    ElMessage.error('退出失败，请稍后重试')
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '退出失败，请稍后重试')
   }
 }
 </script>

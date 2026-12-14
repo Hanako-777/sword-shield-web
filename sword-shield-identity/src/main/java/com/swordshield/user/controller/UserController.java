@@ -1,8 +1,12 @@
 package com.swordshield.user.controller;
 
-import com.swordshield.common.Response;
+import com.swordshield.common.ErrorCode;
 import com.swordshield.user.dto.LoginRequest;
+import org.springframework.http.ProblemDetail;
 import com.swordshield.user.dto.LoginResponse;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import com.swordshield.user.dto.RegisterRequest;
 import com.swordshield.user.dto.UpdateUserProfileRequest;
 import com.swordshield.user.dto.UserProfileDto;
@@ -11,7 +15,7 @@ import org.springframework.web.bind.annotation.*;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
-import io.swagger.v3.oas.annotations.Parameter;
+import jakarta.validation.Valid;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -25,39 +29,47 @@ public class UserController {
         this.service = service;
     }
 
-    @PostMapping("/register")
-    @Operation(summary = "用户注册", description = "创建账号，需提供用户名、密码和确认密码")
-    public Response<Object> register(
+    @PostMapping("/auth/register")
+    @Operation(summary = "用户注册", description = "注册后直接返回访问凭证与用户摘要")
+    public ResponseEntity<LoginResponse> register(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(description = "注册信息，包含 username / password / confirmPassword",
                     required = true,
                     content = @Content(schema = @Schema(example = "{\"username\":\"demo\",\"password\":\"123456\",\"confirmPassword\":\"123456\"}")))
-            @RequestBody RegisterRequest body) {
-        service.register(body.getUsername(), body.getPassword(), body.getConfirmPassword());
-        return Response.ok(null);
+            @Valid @RequestBody RegisterRequest body) {
+        return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
+                .body(service.register(body.getUsername(), body.getPassword(), body.getConfirmPassword()));
     }
 
-    @PostMapping("/login")
-    @Operation(summary = "用户登录", description = "返回 JWT 令牌与用户信息标识")
-    public Response<LoginResponse> login(
+    @PostMapping("/auth/login")
+    @Operation(summary = "用户登录", description = "返回 accessToken 和导航栏用户摘要")
+    public ResponseEntity<LoginResponse> login(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(description = "登录信息，包含 username / password",
                     required = true,
                     content = @Content(schema = @Schema(example = "{\"username\":\"demo\",\"password\":\"123456\"}")))
-            @RequestBody LoginRequest body,
+            @Valid @RequestBody LoginRequest body,
             HttpServletRequest request) {
         String clientIp = resolveClientIp(request);
-        return Response.ok(service.login(body.getUsername(), body.getPassword(), clientIp));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(service.login(body.getUsername(), body.getPassword(), clientIp));
     }
 
     @GetMapping("/profile")
-    @Operation(summary = "查询用户资料", description = "根据用户 ID 获取基本信息")
-    public Response<UserProfileDto> profile(@Parameter(description = "用户ID", required = true) @RequestParam("id") Long id) {
-        return Response.ok(service.getProfile(id));
+    @Operation(summary = "查询用户资料", description = "根据网关确认的当前身份获取基本信息")
+    public UserProfileDto profile(@RequestHeader("X-User-Id") Long id) {
+        return service.getProfile(id);
     }
 
     @PutMapping("/profile")
     @Operation(summary = "更新用户资料", description = "修改昵称、性别、联系方式和头像")
-    public Response<UserProfileDto> update(@io.swagger.v3.oas.annotations.parameters.RequestBody(description = "用户资料", required = true) @RequestBody UpdateUserProfileRequest body) {
-        return Response.ok(service.updateProfile(body));
+    public UserProfileDto update(@RequestHeader("X-User-Id") Long id,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(description = "用户资料", required = true) @RequestBody UpdateUserProfileRequest body) {
+        return service.updateProfile(id, body);
+    }
+
+    /** 身份存储故障不应被识别为凭证错误。 */
+    @ExceptionHandler(org.springframework.dao.DataAccessException.class)
+    public ProblemDetail authUnavailable() {
+        return ErrorCode.AUTH_SERVICE_UNAVAILABLE.problem();
     }
 
     private String resolveClientIp(HttpServletRequest request) {
