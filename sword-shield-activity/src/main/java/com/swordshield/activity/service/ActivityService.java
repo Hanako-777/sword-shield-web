@@ -73,7 +73,7 @@ public class ActivityService {
         // 记录一次浏览（不依赖缓存，保证浏览量与热度动态更新）。
         activityRepo.incrementViews(id);
 
-        Activity a = activityRepo.findById(id).orElseThrow(() -> new IllegalArgumentException("活动不存在"));
+        Activity a = activityRepo.findById(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "活动不存在"));
         return toDtoWithDynamicHeat(a);
     }
 
@@ -84,13 +84,13 @@ public class ActivityService {
     @Transactional
     public void register(Long userId, Long activityId, String channel) {
         Activity act = activityRepo.findById(activityId).orElseThrow(() ->
-            new IllegalArgumentException("活动不存在"));
+            new BusinessException(ErrorCode.NOT_FOUND, "活动不存在"));
         Instant now = Instant.now();
         if (act.getEndTime() != null && now.isAfter(act.getEndTime())) {
-            throw new IllegalArgumentException("活动已结束，无法报名");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "活动已结束，无法报名");
         }
         if (act.getStartTime() != null && !now.isBefore(act.getStartTime())) {
-            throw new IllegalArgumentException("活动已开始，报名已截止");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "活动已开始，报名已截止");
         }
         ActivityRegistration reg = new ActivityRegistration();
         reg.setActivityId(activityId);
@@ -109,12 +109,12 @@ public class ActivityService {
 
         int updated = activityRepo.incrementCurrentRegistrationsIfAvailable(activityId);
         if (updated == 0) {
-            throw new IllegalArgumentException("活动报名人数已满");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "活动报名人数已满");
         }
     }
 
     public Map<String, Object> getStatistics(Long activityId) {
-        Activity activity = activityRepo.findById(activityId).orElseThrow(() -> new IllegalArgumentException("活动不存在"));
+        Activity activity = activityRepo.findById(activityId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "活动不存在"));
         long registrationCount = regRepo.countByActivityId(activityId);
 
         long likeCount = likeRecordRepo.countLikesByTargetIds("activity", java.util.List.of(activityId)).stream()
@@ -148,7 +148,7 @@ public class ActivityService {
 
     /** 渠道溯源：返回 {web: n, miniprogram: n, onsite: n, invite: n}。 */
     public Map<String, Long> getChannelStatistics(Long activityId) {
-        activityRepo.findById(activityId).orElseThrow(() -> new IllegalArgumentException("活动不存在"));
+        activityRepo.findById(activityId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "活动不存在"));
         Map<String, Long> result = new java.util.LinkedHashMap<>();
         for (ActivityRegistrationRepository.ChannelCount row : regRepo.countChannelsByActivityId(activityId)) {
             String channel = row.getChannel() == null ? "unknown" : row.getChannel();

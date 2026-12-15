@@ -1,8 +1,6 @@
 package com.swordshield.user.controller;
 
-import com.swordshield.common.ErrorCode;
 import com.swordshield.user.dto.LoginRequest;
-import org.springframework.http.ProblemDetail;
 import com.swordshield.user.dto.LoginResponse;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -64,12 +62,6 @@ public class UserController {
     public UserProfileDto update(@RequestHeader("X-User-Id") Long id,
             @io.swagger.v3.oas.annotations.parameters.RequestBody(description = "用户资料", required = true) @RequestBody UpdateUserProfileRequest body) {
         return service.updateProfile(id, body);
-    }
-
-    /** 身份存储故障不应被识别为凭证错误。 */
-    @ExceptionHandler(org.springframework.dao.DataAccessException.class)
-    public ProblemDetail authUnavailable() {
-        return ErrorCode.AUTH_SERVICE_UNAVAILABLE.problem();
     }
 
     private String resolveClientIp(HttpServletRequest request) {

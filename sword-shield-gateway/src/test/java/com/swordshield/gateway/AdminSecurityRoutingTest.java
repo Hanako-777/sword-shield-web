@@ -105,6 +105,20 @@ class AdminSecurityRoutingTest {
         var unavailable = send("POST", upload, "Cookie", "admin_session=offline");
         assertThat(unavailable.statusCode()).isEqualTo(503);
         assertThat(unavailable.body()).contains("AUTH_SERVICE_UNAVAILABLE");
+
+        // 内部认证返回非预期状态、空正文、非法身份或畸形拒绝正文时，网关应返回 502 且不调用业务上游。
+        for (String badSession : new String[]{
+                "notfound", "error500", "empty200", "missing-id", "invalid-id", "zero-id",
+                "empty-roles", "bad-forbidden"
+        }) {
+            var badGateway = send("POST", upload, "Cookie", "admin_session=" + badSession);
+            assertThat(badGateway.statusCode()).as("session=%s", badSession).isEqualTo(502);
+            assertThat(badGateway.headers().firstValue("Content-Type")).hasValue("application/problem+json");
+            assertThat(badGateway.body()).contains("\"code\":\"BAD_GATEWAY\"");
+        }
+        var nonAdmin = send("POST", upload, "Cookie", "admin_session=no-admin-role");
+        assertThat(nonAdmin.statusCode()).isEqualTo(403);
+        assertThat(nonAdmin.body()).contains("\"code\":\"PERMISSION_DENIED\"");
         assertThat(FILE_REQUESTS.get()).isEqualTo(uploadsBefore);
 
         // 2. 通过校验后沿用文件服务原路由，身份来自 Identity，认证凭证留在网关。
@@ -156,6 +170,25 @@ class AdminSecurityRoutingTest {
             reply(exchange, 400, "{\"code\":\"BAD_REQUEST\"}");
         } else if ("admin_session=offline".equals(headers.getFirst("Cookie"))) {
             reply(exchange, 503, "{\"code\":\"AUTH_SERVICE_UNAVAILABLE\"}");
+        } else if ("admin_session=notfound".equals(headers.getFirst("Cookie"))) {
+            reply(exchange, 404, "{\"code\":\"NOT_FOUND\"}");
+        } else if ("admin_session=error500".equals(headers.getFirst("Cookie"))) {
+            reply(exchange, 500, "{\"code\":\"INTERNAL_ERROR\"}");
+        } else if ("admin_session=empty200".equals(headers.getFirst("Cookie"))) {
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        } else if ("admin_session=missing-id".equals(headers.getFirst("Cookie"))) {
+            reply(exchange, 200, "{\"roles\":[\"ADMIN\"]}");
+        } else if ("admin_session=invalid-id".equals(headers.getFirst("Cookie"))) {
+            reply(exchange, 200, "{\"adminId\":\"abc\",\"roles\":[\"ADMIN\"]}");
+        } else if ("admin_session=zero-id".equals(headers.getFirst("Cookie"))) {
+            reply(exchange, 200, "{\"adminId\":\"0\",\"roles\":[\"ADMIN\"]}");
+        } else if ("admin_session=empty-roles".equals(headers.getFirst("Cookie"))) {
+            reply(exchange, 200, "{\"adminId\":\"42\",\"roles\":[]}");
+        } else if ("admin_session=no-admin-role".equals(headers.getFirst("Cookie"))) {
+            reply(exchange, 200, "{\"adminId\":\"42\",\"roles\":[\"EDITOR\"]}");
+        } else if ("admin_session=bad-forbidden".equals(headers.getFirst("Cookie"))) {
+            reply(exchange, 403, "{\"code\":\"BAD_REQUEST\"}");
         } else if ("admin_session=disabled".equals(headers.getFirst("Cookie"))) {
             reply(exchange, 403, "{\"code\":\"ACCOUNT_DISABLED\"}");
         } else if (!"admin_session=valid".equals(headers.getFirst("Cookie"))) {

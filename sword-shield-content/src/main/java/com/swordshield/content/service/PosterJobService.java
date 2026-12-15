@@ -1,5 +1,7 @@
 package com.swordshield.content.service;
 
+import com.swordshield.common.BusinessException;
+import com.swordshield.common.ErrorCode;
 import com.swordshield.common.ForbiddenException;
 import com.swordshield.content.domain.PosterJob;
 import com.swordshield.content.domain.PosterJobStatus;
@@ -38,10 +40,10 @@ public class PosterJobService {
             throw new SecurityException("未登录，请先登录");
         }
         if (!StringUtils.hasText(title)) {
-            throw new IllegalArgumentException("title 不能为空");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "title 不能为空");
         }
         if (!StringUtils.hasText(subtitle)) {
-            throw new IllegalArgumentException("subtitle 不能为空");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "subtitle 不能为空");
         }
 
         Instant now = Instant.now();
@@ -69,10 +71,10 @@ public class PosterJobService {
             throw new SecurityException("未登录，请先登录");
         }
         if (!StringUtils.hasText(jobId)) {
-            throw new IllegalArgumentException("jobId 不能为空");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "jobId 不能为空");
         }
 
-        PosterJob job = posterJobRepository.findById(jobId).orElseThrow(() -> new IllegalArgumentException("not found"));
+        PosterJob job = posterJobRepository.findById(jobId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         if (!subject.trim().equals(job.getSubject())) {
             throw new ForbiddenException("无权限访问该任务");
         }

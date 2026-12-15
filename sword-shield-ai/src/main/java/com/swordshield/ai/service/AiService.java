@@ -1,6 +1,8 @@
 package com.swordshield.ai.service;
 
 import com.swordshield.ai.config.AiProperties;
+import com.swordshield.common.BusinessException;
+import com.swordshield.common.ErrorCode;
 import com.swordshield.ai.domain.AiChatLog;
 import com.swordshield.ai.repository.AiChatLogRepository;
 import org.slf4j.Logger;
@@ -42,10 +44,10 @@ public class AiService {
 
     public Map<String, Object> chat(Long userId, String sessionId, String message) {
         if (message == null || message.isBlank()) {
-            throw new IllegalArgumentException("问题不能为空");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "问题不能为空");
         }
         if (message.length() > 2000) {
-            throw new IllegalArgumentException("问题过长，请控制在 2000 字以内");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "问题过长，请控制在 2000 字以内");
         }
 
         String context = loadActivityContext();
@@ -85,7 +87,7 @@ public class AiService {
 
     public Map<String, Object> posterCopy(String title, String keywords) {
         if (title == null || title.isBlank()) {
-            throw new IllegalArgumentException("海报标题不能为空");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "海报标题不能为空");
         }
         String prompt = "请为网络安全大会宣传海报写一句主标语和两条副标语，风格专业、有号召力，"
                 + "不超过 20 字/条。标题：" + title + "；关键词：" + (keywords == null ? "数字安全、AI 安全" : keywords);

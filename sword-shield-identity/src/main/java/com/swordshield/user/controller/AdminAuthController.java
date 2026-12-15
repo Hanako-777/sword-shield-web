@@ -106,12 +106,6 @@ public class AdminAuthController {
                 profile.adminId(), profile.username(), profile.nickname(), profile.roles()));
     }
 
-    /** 认证存储不可用时保留浏览器登录状态。 */
-    @ExceptionHandler(org.springframework.dao.DataAccessException.class)
-    public ProblemDetail authUnavailable() {
-        return ErrorCode.AUTH_SERVICE_UNAVAILABLE.problem();
-    }
-
     @ExceptionHandler(SecurityException.class)
     public ProblemDetail missingSession() {
         return ErrorCode.ADMIN_SESSION_INVALID.problem();

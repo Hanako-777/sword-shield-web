@@ -1,6 +1,8 @@
 package com.swordshield.user.controller;
 
 import com.swordshield.common.AuthUtils;
+import com.swordshield.common.BusinessException;
+import com.swordshield.common.ErrorCode;
 import com.swordshield.common.PageResult;
 import com.swordshield.user.dto.ActivityCheckinRequest;
 import com.swordshield.user.dto.PointsSummaryDto;
@@ -34,7 +36,7 @@ public class PointsController {
         // Keep endpoint for backward compatibility but disable it on purpose.
         // Still parse token to ensure this is an authenticated request.
         AuthUtils.requireSubject(subjectHeader, authorization);
-        throw new IllegalArgumentException("每日签到已下线，请在活动详情页签到");
+        throw new BusinessException(ErrorCode.BAD_REQUEST, "每日签到已下线，请在活动详情页签到");
     }
 
     @GetMapping("/points")

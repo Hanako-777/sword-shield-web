@@ -1,5 +1,7 @@
 package com.swordshield.payment.service;
 
+import com.swordshield.common.BusinessException;
+import com.swordshield.common.ErrorCode;
 import com.swordshield.payment.domain.PaymentCallbackLog;
 import com.swordshield.payment.domain.PaymentOrder;
 import com.swordshield.payment.domain.PaymentProduct;
@@ -49,12 +51,12 @@ public class PaymentService {
     @Transactional
     public PaymentOrder createOrder(Long userId, Long productId, String channel) {
         PaymentProduct product = productRepo.findById(productId)
-                .orElseThrow(() -> new IllegalArgumentException("商品不存在"));
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "商品不存在"));
         if (product.getStatus() == null || product.getStatus() != 1) {
-            throw new IllegalArgumentException("商品已下架");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "商品已下架");
         }
         if (product.getStock() != null && product.getStock() <= 0) {
-            throw new IllegalArgumentException("商品已售罄");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "商品已售罄");
         }
         Instant now = Instant.now();
         PaymentOrder o = new PaymentOrder();
@@ -80,7 +82,7 @@ public class PaymentService {
             return orderView(o);
         }
         if ("CLOSED".equals(o.getStatus())) {
-            throw new IllegalArgumentException("订单已关闭，请重新下单");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "订单已关闭，请重新下单");
         }
         if (o.getPayUrl() == null || o.getPayUrl().isBlank()) {
             o.setPayUrl("/payment/cashier?orderNo=" + o.getOrderNo());
@@ -104,14 +106,14 @@ public class PaymentService {
     @Transactional
     public PaymentOrder handleCallback(String orderNo, String tradeNo, BigDecimal amount) {
         PaymentOrder o = orderRepo.findByOrderNo(orderNo)
-                .orElseThrow(() -> new IllegalArgumentException("订单不存在: " + orderNo));
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "订单不存在"));
         if ("PAID".equals(o.getStatus())) {
             log.info("重复支付回调，忽略 orderNo={}", orderNo);
             return o;
         }
         if (amount != null && o.getAmount().compareTo(amount) != 0) {
             saveCallback(o, tradeNo, "CALLBACK", false);
-            throw new IllegalArgumentException("回调金额与订单金额不一致");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "回调金额与订单金额不一致");
         }
         String payload = "{\"orderNo\":\"" + orderNo + "\",\"tradeNo\":\"" + tradeNo
                 + "\",\"amount\":" + amount + "}";
@@ -166,9 +168,9 @@ public class PaymentService {
 
     private PaymentOrder ownedOrder(Long userId, String orderNo) {
         PaymentOrder o = orderRepo.findByOrderNo(orderNo)
-                .orElseThrow(() -> new IllegalArgumentException("订单不存在"));
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "订单不存在"));
         if (!Objects.equals(o.getUserId(), userId)) {
-            throw new IllegalArgumentException("无权操作该订单");
+            throw new BusinessException(ErrorCode.PERMISSION_DENIED, "无权操作该订单");
         }
         return o;
     }

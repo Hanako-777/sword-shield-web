@@ -1,5 +1,7 @@
 package com.swordshield.content.service;
 
+import com.swordshield.common.BusinessException;
+import com.swordshield.common.ErrorCode;
 import com.swordshield.common.PageResult;
 import com.swordshield.common.cache.CacheSupport;
 import com.swordshield.content.domain.Achievement;
@@ -105,21 +107,21 @@ public class ContentService {
     @CacheEvict(cacheNames = "content:articles", allEntries = true)
     public ContentArticleDto createAdminArticle(AdminArticleUpsertRequest input, String adminSubject) {
         if (input == null) {
-            throw new IllegalArgumentException("参数不能为空");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "参数不能为空");
         }
         if (input.getTitle() == null || input.getTitle().isBlank()) {
-            throw new IllegalArgumentException("标题不能为空");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "标题不能为空");
         }
         if (input.getSummary() == null || input.getSummary().isBlank()) {
-            throw new IllegalArgumentException("摘要不能为空");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "摘要不能为空");
         }
         if (input.getBody() == null || input.getBody().isBlank()) {
-            throw new IllegalArgumentException("正文内容不能为空");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "正文内容不能为空");
         }
 
         int status = input.getStatus();
         if (status != 0 && status != 1) {
-            throw new IllegalArgumentException("状态非法，仅支持 0(草稿)/1(发布)");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "状态非法，仅支持 0(草稿)/1(发布)");
         }
 
         ContentArticle a = new ContentArticle();
@@ -153,25 +155,25 @@ public class ContentService {
     })
     public ContentArticleDto updateAdminArticle(Long id, AdminArticleUpsertRequest input) {
         if (id == null) {
-            throw new IllegalArgumentException("ID 不能为空");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "ID 不能为空");
         }
-        ContentArticle existing = articleRepo.findById(id).orElseThrow(() -> new IllegalArgumentException("not found"));
+        ContentArticle existing = articleRepo.findById(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         if (input == null) {
-            throw new IllegalArgumentException("参数不能为空");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "参数不能为空");
         }
         if (input.getTitle() == null || input.getTitle().isBlank()) {
-            throw new IllegalArgumentException("标题不能为空");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "标题不能为空");
         }
         if (input.getSummary() == null || input.getSummary().isBlank()) {
-            throw new IllegalArgumentException("摘要不能为空");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "摘要不能为空");
         }
         if (input.getBody() == null || input.getBody().isBlank()) {
-            throw new IllegalArgumentException("正文内容不能为空");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "正文内容不能为空");
         }
 
         int status = input.getStatus();
         if (status != 0 && status != 1) {
-            throw new IllegalArgumentException("状态非法，仅支持 0(草稿)/1(发布)");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "状态非法，仅支持 0(草稿)/1(发布)");
         }
 
         existing.setTitle(input.getTitle());
@@ -203,23 +205,23 @@ public class ContentService {
     })
     public void deleteAdminArticle(Long id) {
         if (id == null) {
-            throw new IllegalArgumentException("ID 不能为空");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "ID 不能为空");
         }
         if (!articleRepo.existsById(id)) {
-            throw new IllegalArgumentException("not found");
+            throw new BusinessException(ErrorCode.NOT_FOUND);
         }
         articleRepo.deleteById(id);
     }
 
     public ContentArticleDto submitArticle(String title, String summary, String body, String coverUrl, String authorCategory) {
         if (title == null || title.isBlank()) {
-            throw new IllegalArgumentException("标题不能为空");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "标题不能为空");
         }
         if (summary == null || summary.isBlank()) {
-            throw new IllegalArgumentException("摘要不能为空");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "摘要不能为空");
         }
         if (body == null || body.isBlank()) {
-            throw new IllegalArgumentException("正文内容不能为空");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "正文内容不能为空");
         }
         ContentArticle a = new ContentArticle();
         a.setTitle(title);
@@ -235,7 +237,7 @@ public class ContentService {
     public ContentArticleDto articleDetail(Long id) {
         return CacheSupport.getOptional(cacheManager, "content:article", "id=" + id,
                 () -> articleRepo.findById(id).map(this::toDto))
-                .orElseThrow(() -> new IllegalArgumentException("not found"));
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     }
 
     @Cacheable(cacheNames = "content:exhibitors", key = "'p=' + #page + ':s=' + #size", sync = true)
@@ -248,7 +250,7 @@ public class ContentService {
     public ExhibitorDto exhibitorDetail(Long id) {
         return CacheSupport.getOptional(cacheManager, "content:exhibitor", "id=" + id,
                 () -> exhibitorRepo.findById(id).map(this::toDto))
-                .orElseThrow(() -> new IllegalArgumentException("not found"));
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     }
 
     @Cacheable(cacheNames = "content:achievements", key = "'p=' + #page + ':s=' + #size", sync = true)
@@ -261,7 +263,7 @@ public class ContentService {
     public AchievementDto achievementDetail(Long id) {
         return CacheSupport.getOptional(cacheManager, "content:achievement", "id=" + id,
                 () -> achievementRepo.findById(id).map(this::toDto))
-                .orElseThrow(() -> new IllegalArgumentException("not found"));
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     }
 
     @Cacheable(cacheNames = "content:materials", key = "'p=' + #page + ':s=' + #size", sync = true)
@@ -273,8 +275,8 @@ public class ContentService {
 
     @CacheEvict(cacheNames = "content:materials", allEntries = true)
     public MaterialDto createMaterial(String title, String speaker, String objectName, String contentType, long size) {
-        if (title == null || title.isBlank()) { throw new IllegalArgumentException("标题不能为空"); }
-        if (objectName == null || objectName.isBlank()) { throw new IllegalArgumentException("文件对象名不能为空"); }
+        if (title == null || title.isBlank()) { throw new BusinessException(ErrorCode.BAD_REQUEST, "标题不能为空"); }
+        if (objectName == null || objectName.isBlank()) { throw new BusinessException(ErrorCode.BAD_REQUEST, "文件对象名不能为空"); }
         Material m = new Material();
         m.setTitle(title);
         m.setSpeaker(speaker);
@@ -288,7 +290,7 @@ public class ContentService {
     public MaterialDto materialDetail(Long id) {
         return CacheSupport.getOptional(cacheManager, "content:material", "id=" + id,
                 () -> materialRepo.findById(id).map(this::toDto))
-                .orElseThrow(() -> new IllegalArgumentException("not found"));
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     }
 
     @Caching(evict = {
@@ -297,7 +299,7 @@ public class ContentService {
     })
     public void deleteMaterial(Long id) {
         if (!materialRepo.existsById(id)) {
-            throw new IllegalArgumentException("not found");
+            throw new BusinessException(ErrorCode.NOT_FOUND);
         }
         materialRepo.deleteById(id);
     }
@@ -321,8 +323,8 @@ public class ContentService {
             @CacheEvict(cacheNames = "content:mediaByArticle", allEntries = true)
     })
     public MediaAssetDto createMedia(String title, String summary, String type, String objectName, String coverUrl) {
-        if (title == null || title.isBlank()) { throw new IllegalArgumentException("标题不能为空"); }
-        if (objectName == null || objectName.isBlank()) { throw new IllegalArgumentException("媒体对象名不能为空"); }
+        if (title == null || title.isBlank()) { throw new BusinessException(ErrorCode.BAD_REQUEST, "标题不能为空"); }
+        if (objectName == null || objectName.isBlank()) { throw new BusinessException(ErrorCode.BAD_REQUEST, "媒体对象名不能为空"); }
         MediaAsset a = new MediaAsset();
         a.setTitle(title);
         a.setSummary(summary);
@@ -338,8 +340,8 @@ public class ContentService {
             @CacheEvict(cacheNames = "content:mediaByArticle", key = "'articleId=' + #articleId")
     })
     public MediaAssetDto createMedia(String title, String summary, String type, String objectName, String coverUrl, Long articleId) {
-        if (title == null || title.isBlank()) { throw new IllegalArgumentException("标题不能为空"); }
-        if (objectName == null || objectName.isBlank()) { throw new IllegalArgumentException("媒体对象名不能为空"); }
+        if (title == null || title.isBlank()) { throw new BusinessException(ErrorCode.BAD_REQUEST, "标题不能为空"); }
+        if (objectName == null || objectName.isBlank()) { throw new BusinessException(ErrorCode.BAD_REQUEST, "媒体对象名不能为空"); }
         MediaAsset a = new MediaAsset();
         a.setTitle(title);
         a.setSummary(summary);
@@ -360,7 +362,7 @@ public class ContentService {
     public MediaAssetDto mediaDetail(Long id) {
         return CacheSupport.getOptional(cacheManager, "content:mediaItem", "id=" + id,
                 () -> mediaRepo.findById(id).map(this::toDto))
-                .orElseThrow(() -> new IllegalArgumentException("not found"));
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     }
 
     @Caching(evict = {
@@ -370,7 +372,7 @@ public class ContentService {
     })
     public void deleteMedia(Long id) {
         if (!mediaRepo.existsById(id)) {
-            throw new IllegalArgumentException("not found");
+            throw new BusinessException(ErrorCode.NOT_FOUND);
         }
         mediaRepo.deleteById(id);
     }

@@ -3,6 +3,8 @@ package com.swordshield.activity.service;
 import com.swordshield.activity.domain.Activity;
 import com.swordshield.activity.repository.ActivityRepository;
 import com.swordshield.api.activity.ActivityDto;
+import com.swordshield.common.BusinessException;
+import com.swordshield.common.ErrorCode;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Page;
@@ -39,7 +41,7 @@ public class ActivityAdminService {
 
     public ActivityDto getById(Long id) {
         return toDto(activityRepo.findById(id).orElseThrow(() ->
-                new IllegalArgumentException("活动不存在")));
+                new BusinessException(ErrorCode.NOT_FOUND, "活动不存在")));
     }
 
     @CacheEvict(cacheNames = "activity:list", allEntries = true)
@@ -60,7 +62,7 @@ public class ActivityAdminService {
         entity.setStatus(activity.getStatus());
 
         if (entity.getTitle() == null || entity.getTitle().isBlank()) {
-            throw new IllegalArgumentException("活动标题不能为空");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "活动标题不能为空");
         }
 
         entity.setId(null);
@@ -88,7 +90,8 @@ public class ActivityAdminService {
             @CacheEvict(cacheNames = "activity:detail", key = "'id=' + #id")
     })
     public ActivityDto update(Long id, ActivityDto activity) {
-        Activity existing = activityRepo.findById(id).orElseThrow(() -> new IllegalArgumentException("活动不存在"));
+        Activity existing = activityRepo.findById(id).orElseThrow(() ->
+                new BusinessException(ErrorCode.NOT_FOUND, "活动不存在"));
 
         if (activity.getTitle() != null && !activity.getTitle().isBlank()) {
             existing.setTitle(activity.getTitle());
@@ -139,7 +142,8 @@ public class ActivityAdminService {
             @CacheEvict(cacheNames = "activity:detail", key = "'id=' + #id")
     })
     public void delete(Long id) {
-        Activity activity = activityRepo.findById(id).orElseThrow(() -> new IllegalArgumentException("活动不存在"));
+        Activity activity = activityRepo.findById(id).orElseThrow(() ->
+                new BusinessException(ErrorCode.NOT_FOUND, "活动不存在"));
         activityRepo.delete(activity);
     }
 

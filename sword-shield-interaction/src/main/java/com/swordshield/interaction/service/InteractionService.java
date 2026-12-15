@@ -1,5 +1,7 @@
 package com.swordshield.interaction.service;
 
+import com.swordshield.common.BusinessException;
+import com.swordshield.common.ErrorCode;
 import com.swordshield.common.PageResult;
 import com.swordshield.interaction.domain.Comment;
 import com.swordshield.interaction.domain.Like;
@@ -40,7 +42,7 @@ public class InteractionService {
 
     public void postComment(Long userId, String targetType, Long targetId, String content) {
         if (content == null || content.isBlank()) {
-            throw new IllegalArgumentException("评论内容不能为空");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "评论内容不能为空");
         }
         Comment c = new Comment();
         c.setUserId(userId);

@@ -2,6 +2,8 @@ package com.swordshield.file.service;
 
 import com.swordshield.file.domain.AssetFile;
 import com.swordshield.api.file.AssetFileDto;
+import com.swordshield.common.BusinessException;
+import com.swordshield.common.ErrorCode;
 import com.swordshield.file.repository.AssetFileRepository;
 import io.minio.*;
 import io.minio.http.Method;
@@ -107,11 +109,11 @@ public class FileService {
 
     private Path resolveSafe(String objectName) {
         if (objectName == null || objectName.isBlank()) {
-            throw new IllegalArgumentException("文件不存在");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "文件不存在");
         }
         Path p = localDir.resolve(objectName).normalize();
         if (!p.startsWith(localDir)) {
-            throw new IllegalArgumentException("非法的文件路径");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "非法的文件路径");
         }
         return p;
     }

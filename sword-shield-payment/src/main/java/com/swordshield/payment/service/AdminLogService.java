@@ -1,5 +1,8 @@
 package com.swordshield.payment.service;
 
+import com.swordshield.common.BusinessException;
+import com.swordshield.common.ErrorCode;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -137,7 +140,7 @@ public class AdminLogService {
             targetServices.addAll(SERVICE_CATALOG.keySet());
         } else {
             if (!SERVICE_CATALOG.containsKey(normalizedService)) {
-                throw new IllegalArgumentException("未知的服务日志名称: " + normalizedService);
+                throw new BusinessException(ErrorCode.BAD_REQUEST, "未知的服务日志名称");
             }
             targetServices.add(normalizedService);
         }

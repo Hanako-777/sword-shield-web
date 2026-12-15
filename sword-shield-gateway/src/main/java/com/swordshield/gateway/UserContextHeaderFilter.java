@@ -63,7 +63,7 @@ public class UserContextHeaderFilter implements GlobalFilter, Ordered {
             headers.remove(HEADER_AUTH_VERIFIED);
 
             if (auth != null && auth.getPrincipal() instanceof AdminSessionAuthentication.Identity admin) {
-                String adminId = Long.toString(admin.adminId());
+                String adminId = admin.adminId();
                 headers.set(HEADER_ADMIN_ID, adminId);
                 headers.set(HEADER_ADMIN_ROLES, String.join(",", admin.roles()));
                 headers.set(HEADER_USER_ID, adminId);

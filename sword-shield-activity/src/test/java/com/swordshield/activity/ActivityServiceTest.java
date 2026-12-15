@@ -5,6 +5,8 @@ import com.swordshield.activity.repository.ActivityRegistrationRepository;
 import com.swordshield.activity.repository.ActivityRepository;
 import com.swordshield.activity.repository.LikeRecordRepository;
 import com.swordshield.activity.service.ActivityService;
+import com.swordshield.common.BusinessException;
+import com.swordshield.common.ErrorCode;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -33,7 +35,14 @@ public class ActivityServiceTest {
 
         service.register(1L, 10L, "web");
 
-        Assertions.assertThrows(IllegalArgumentException.class, () -> service.register(2L, 10L, "web"));
+        BusinessException full = Assertions.assertThrows(BusinessException.class, () -> service.register(2L, 10L, "web"));
+        Assertions.assertEquals(ErrorCode.BAD_REQUEST, full.error);
+        Assertions.assertEquals("活动报名人数已满", full.getMessage());
+
+        // 活动不存在应返回 NOT_FOUND。
+        BusinessException missing = Assertions.assertThrows(BusinessException.class, () -> service.register(2L, 99L, "web"));
+        Assertions.assertEquals(ErrorCode.NOT_FOUND, missing.error);
+        Assertions.assertEquals("活动不存在", missing.getMessage());
     }
 }
 

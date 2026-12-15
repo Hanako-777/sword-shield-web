@@ -9,10 +9,13 @@ import com.swordshield.user.dto.LoginResponse;
 import com.swordshield.user.dto.UpdateUserProfileRequest;
 import com.swordshield.user.dto.UserProfileDto;
 import com.swordshield.user.repository.UserRepository;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.Locale;
 
 /**
  * 用户账户应用服务。
@@ -31,14 +34,27 @@ public class UserService {
         this.loginSecurityService = loginSecurityService;
     }
 
-    /** 由入口校验用户名与密码，保存账号后直接返回登录摘要。 */
+    /** 用户名唯一索引名称，与数据库表 user 的 uk_username 保持一致。 */
+    private static final String USERNAME_UNIQUE_CONSTRAINT = "uk_username";
+
+    /**
+     * 注册新用户并直接签发访问令牌与用户摘要。
+     *
+     * @param username        用户名（入口已校验非空白）
+     * @param password        明文密码（入口已校验非空白）
+     * @param confirmPassword 确认密码（需与 password 一致）
+     * @return 新建用户的访问令牌与导航栏摘要
+     */
     public LoginResponse register(String username, String password, String confirmPassword) {
+        // 1. 校验两次密码一致并预先检查用户名是否已存在。
         if (!password.equals(confirmPassword)) {
-            throw new IllegalArgumentException("两次输入的密码不一致");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "两次输入的密码不一致");
         }
         repo.findByUsername(username).ifPresent(u -> {
             throw new BusinessException(ErrorCode.USERNAME_EXISTS);
         });
+
+        // 2. 构造正常状态的用户记录并对密码进行 BCrypt 哈希。
         User u = new User();
         u.setUsername(username);
         u.setPasswordHash(encoder.encode(password));
@@ -46,7 +62,44 @@ public class UserService {
         u.setStatus(1);  // 1 = 正常状态
         u.setCreatedAt(Instant.now());
         u.setUpdatedAt(Instant.now());
-        return issueAccessToken(repo.save(u));
+
+        // 3. 保存用户并签发令牌；并发注册触发用户名唯一约束时转换为 409 USERNAME_EXISTS。
+        // 本方法未标注事务，且 User 主键采用 IDENTITY 自增策略，repo.save 会立即执行 INSERT 并提交事务，
+        // 无需额外 saveAndFlush 即可在此处捕获唯一索引冲突。
+        try {
+            return issueAccessToken(repo.save(u));
+        } catch (DataIntegrityViolationException exception) {
+            if (isUsernameUniqueViolation(exception)) {
+                throw new BusinessException(ErrorCode.USERNAME_EXISTS);
+            }
+            throw exception;
+        }
+    }
+
+    /**
+     * 判断数据完整性异常是否由用户名唯一索引冲突引起。
+     *
+     * @param exception Spring 抛出的数据库完整性异常
+     * @return 明确命中 uk_username 唯一约束时返回 true，否则返回 false
+     */
+    // 只转换能明确识别为用户名唯一约束的冲突，避免将字段超长、非空约束等其他完整性错误误报为用户名已存在。
+    private static boolean isUsernameUniqueViolation(Throwable exception) {
+        Throwable current = exception;
+        int depth = 0;
+        while (current != null && depth++ < 12) {
+            if (current instanceof ConstraintViolationException violation) {
+                String constraint = violation.getConstraintName();
+                if (constraint != null) {
+                    String normalized = constraint.replace("`", "").replace("\"", "").trim().toLowerCase(Locale.ROOT);
+                    if (USERNAME_UNIQUE_CONSTRAINT.equals(normalized)
+                            || normalized.endsWith("." + USERNAME_UNIQUE_CONSTRAINT)) {
+                        return true;
+                    }
+                }
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
     /** 复用已加载的用户，避免前端登录后再查一次资料。 */

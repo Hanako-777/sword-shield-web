@@ -1,5 +1,7 @@
 package com.swordshield.user.service;
 
+import com.swordshield.common.BusinessException;
+import com.swordshield.common.ErrorCode;
 import com.swordshield.common.PageResult;
 import com.swordshield.user.domain.ActivityCheckin;
 import com.swordshield.user.domain.ActivityRef;
@@ -68,17 +70,17 @@ public class PointsService {
     }
 
     public Map<String, Object> activityCheckin(Long userId, Long activityId) {
-        ActivityRef activity = activityRefRepo.findById(activityId).orElseThrow(() -> new IllegalArgumentException("活动不存在"));
+        ActivityRef activity = activityRefRepo.findById(activityId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "活动不存在"));
         Instant now = Instant.now();
         if (activity.getStartTime() != null && now.isBefore(activity.getStartTime())) {
-            throw new IllegalArgumentException("活动未开始，无法签到");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "活动未开始，无法签到");
         }
         if (activity.getEndTime() != null && now.isAfter(activity.getEndTime())) {
-            throw new IllegalArgumentException("活动已结束，无法签到");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "活动已结束，无法签到");
         }
 
         activityCheckinRepo.findByActivityIdAndUserId(activityId, userId).ifPresent(r -> {
-            throw new IllegalArgumentException("已签到，无需重复操作");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "已签到，无需重复操作");
         });
 
         ActivityCheckin checkin = new ActivityCheckin();
