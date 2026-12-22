@@ -75,7 +75,7 @@ public class PosterJobService {
 
         PosterJob job = posterJobRepository.findById(jobId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         if (!subject.trim().equals(job.getSubject())) {
-            throw new BusinessException(ErrorCode.PERMISSION_DENIED, "无权限访问该任务");
+            throw new BusinessException(ErrorCode.FORBIDDEN, "无权限访问该任务");
         }
 
         PosterJobStatusResponse res = new PosterJobStatusResponse();

@@ -1,13 +1,13 @@
 package com.swordshield.gateway.config;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.swordshield.common.BusinessException;
 import com.swordshield.common.ErrorCode;
 import java.time.Duration;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.codec.DecodingException;
+import org.springframework.web.reactive.function.UnsupportedMediaTypeException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -85,11 +85,12 @@ public final class AdminSessionAuthentication implements ReactiveAuthenticationM
                                 }))
                                 .flatMap(problem -> Mono.error(new SessionForbiddenException(problem.code())));
                     }
-                    if (status == 503) {
-                        return Mono.error(new BusinessException(ErrorCode.AUTH_SERVICE_UNAVAILABLE));
+                    if (status == 500 || status == 503) {
+                        // 保留上游内部错误和服务不可用的区别，对外提示由网关按状态生成。
+                        return Mono.error(new ResponseStatusException(response.statusCode()));
                     }
                     if (status != 200) {
-                        // 非预期状态（如 400/404/405/500）属于上游契约或内部故障，归类为 502，避免误导为认证依赖不可用。
+                        // 非预期状态（如 400/404/405）属于上游契约或内部故障，归类为 502，避免误导为认证依赖不可用。
                         log.warn("Identity 内部认证返回非预期状态: method={}, status={}", credentials.method(), status);
                         return Mono.error(new ResponseStatusException(HttpStatus.BAD_GATEWAY));
                     }
@@ -103,13 +104,11 @@ public final class AdminSessionAuthentication implements ReactiveAuthenticationM
                             .map(admin -> verifiedIdentity(admin, credentials.method()));
                 })
                 .timeout(Duration.ofSeconds(3))
-                .onErrorMap(error -> error instanceof java.util.concurrent.TimeoutException
-                                || error instanceof org.springframework.web.reactive.function.client.WebClientRequestException,
-                        error -> new BusinessException(ErrorCode.AUTH_SERVICE_UNAVAILABLE))
-                .onErrorMap(DecodingException.class, error -> {
-                    log.warn("Identity 内部认证响应反序列化失败: method={}", credentials.method());
-                    return new ResponseStatusException(HttpStatus.BAD_GATEWAY, null, error);
-                });
+                .onErrorMap(error -> error instanceof DecodingException || error instanceof UnsupportedMediaTypeException,
+                        error -> {
+                            log.warn("Identity 内部认证响应反序列化失败: method={}", credentials.method());
+                            return new ResponseStatusException(HttpStatus.BAD_GATEWAY, null, error);
+                        });
     }
 
     /**
@@ -129,7 +128,7 @@ public final class AdminSessionAuthentication implements ReactiveAuthenticationM
 
         // 2. 确认当前账号仍具备 ADMIN 角色。
         if (!admin.roles().contains("ADMIN")) {
-            throw new SessionForbiddenException(ErrorCode.PERMISSION_DENIED);
+            throw new SessionForbiddenException(ErrorCode.FORBIDDEN);
         }
 
         // 转发业务请求时只需要身份和角色，认证结果里不再保留 Cookie 或 CSRF 证明。

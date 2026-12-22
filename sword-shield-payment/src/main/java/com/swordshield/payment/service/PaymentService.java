@@ -170,7 +170,7 @@ public class PaymentService {
         PaymentOrder o = orderRepo.findByOrderNo(orderNo)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "订单不存在"));
         if (!Objects.equals(o.getUserId(), userId)) {
-            throw new BusinessException(ErrorCode.PERMISSION_DENIED, "无权操作该订单");
+            throw new BusinessException(ErrorCode.FORBIDDEN, "无权操作该订单");
         }
         return o;
     }

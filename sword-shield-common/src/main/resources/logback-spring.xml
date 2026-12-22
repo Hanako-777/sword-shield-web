@@ -73,12 +73,19 @@
     <logger name="org.hibernate" level="INFO"/>
     <logger name="com.swordshield" level="${app.log.level}"/>
 
-    <root level="INFO">
-        <appender-ref ref="CONSOLE"/>
-        <appender-ref ref="FILE"/>
-        <appender-ref ref="ERROR_FILE"/>
-        <springProfile name="elk">
+    <springProfile name="!elk">
+        <root level="INFO">
+            <appender-ref ref="CONSOLE"/>
+            <appender-ref ref="FILE"/>
+            <appender-ref ref="ERROR_FILE"/>
+        </root>
+    </springProfile>
+    <springProfile name="elk">
+        <root level="INFO">
+            <appender-ref ref="CONSOLE"/>
+            <appender-ref ref="FILE"/>
+            <appender-ref ref="ERROR_FILE"/>
             <appender-ref ref="ASYNC_LOGSTASH"/>
-        </springProfile>
-    </root>
+        </root>
+    </springProfile>
 </configuration>

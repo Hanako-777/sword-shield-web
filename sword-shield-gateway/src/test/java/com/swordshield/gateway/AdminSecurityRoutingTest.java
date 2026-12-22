@@ -2,9 +2,11 @@ package com.swordshield.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.swordshield.common.JwtUtil;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.core.FileAppender;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import com.swordshield.common.JwtUtil;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -12,11 +14,23 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -34,6 +48,9 @@ class AdminSecurityRoutingTest {
 
     @LocalServerPort
     private int port;
+
+    @Autowired
+    private Environment environment;
 
     private final HttpClient client = HttpClient.newHttpClient();
 
@@ -57,6 +74,35 @@ class AdminSecurityRoutingTest {
     @AfterAll
     static void stopUpstream() {
         upstream.stop(0);
+    }
+
+    /** 用唯一日志标记核对当前 profile 的实际输出器、控制台与两份本地日志。 */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void configuredLoggingWritesTraceToConsoleAndFiles(CapturedOutput output)
+            throws IOException {
+        // 1. 检查 Spring Boot 实际加载到根记录器上的输出器。
+        var logger = (Logger) LoggerFactory.getLogger("ROOT");
+        var names = new ArrayList<String>();
+        logger.iteratorForAppenders().forEachRemaining(appender -> names.add(appender.getName()));
+        var expected = new ArrayList<>(List.of("CONSOLE", "FILE", "ERROR_FILE"));
+        if (environment.acceptsProfiles(Profiles.of("elk"))) {
+            expected.add("ASYNC_LOGSTASH");
+        }
+        assertThat(names).containsExactlyInAnyOrderElementsOf(expected);
+
+        // 2. 用每次执行独有的追踪号验证真实输出，避免命中之前的日志记录。
+        String traceId = UUID.randomUUID().toString().replace("-", "");
+        try (var ignored = MDC.putCloseable("traceId", traceId)) {
+            logger.error("profile-output-check");
+        }
+        String marker = "[trace_id:" + traceId + "] - profile-output-check";
+        assertThat(output.getOut()).contains(marker);
+        for (String name : List.of("FILE", "ERROR_FILE")) {
+            var file = (FileAppender<?>) logger.getAppender(name);
+            assertThat(Path.of(file.getFile())).content(StandardCharsets.UTF_8)
+                    .contains(marker);
+        }
     }
 
     /** 路由之前的拒绝也应返回调用链中的同一追踪 ID。 */
@@ -102,11 +148,18 @@ class AdminSecurityRoutingTest {
         assertThat(disabled.body()).contains("\"code\":\"ACCOUNT_DISABLED\"");
         var unavailable = send("POST", upload, "Cookie", "admin_session=offline");
         assertThat(unavailable.statusCode()).isEqualTo(503);
-        assertThat(unavailable.body()).contains("AUTH_SERVICE_UNAVAILABLE");
+        assertThat(unavailable.body()).contains("SERVICE_UNAVAILABLE");
+
+        var internal = send("POST", upload, "Cookie", "admin_session=error500");
+        assertThat(internal.statusCode()).isEqualTo(500);
+        assertThat(internal.body()).contains("INTERNAL_ERROR").doesNotContain("private-db-host");
+        var timedOut = send("POST", upload, "Cookie", "admin_session=timeout");
+        assertThat(timedOut.statusCode()).isEqualTo(504);
+        assertThat(timedOut.body()).contains("GATEWAY_TIMEOUT");
 
         // 内部认证返回非预期状态、空正文、非法身份或畸形拒绝正文时，网关应返回 502 且不调用业务上游。
         for (String badSession : new String[]{
-                "notfound", "error500", "empty200", "missing-id", "invalid-id", "zero-id",
+                "notfound", "disconnect", "bad-json", "empty200", "missing-id", "invalid-id", "zero-id",
                 "empty-roles", "bad-forbidden"
         }) {
             var badGateway = send("POST", upload, "Cookie", "admin_session=" + badSession);
@@ -115,7 +168,7 @@ class AdminSecurityRoutingTest {
         }
         var nonAdmin = send("POST", upload, "Cookie", "admin_session=no-admin-role");
         assertThat(nonAdmin.statusCode()).isEqualTo(403);
-        assertThat(nonAdmin.body()).contains("\"code\":\"PERMISSION_DENIED\"");
+        assertThat(nonAdmin.body()).contains("\"code\":\"FORBIDDEN\"");
         assertThat(FILE_REQUESTS.get()).isEqualTo(uploadsBefore);
 
         // 2. 通过校验后沿用文件服务原路由，身份来自 Identity，认证凭证留在网关。
@@ -166,11 +219,17 @@ class AdminSecurityRoutingTest {
         if (!exchange.getRequestMethod().equals("POST") || headers.containsKey("X-Original-Method")) {
             reply(exchange, 400, "{\"code\":\"BAD_REQUEST\"}");
         } else if ("admin_session=offline".equals(headers.getFirst("Cookie"))) {
-            reply(exchange, 503, "{\"code\":\"AUTH_SERVICE_UNAVAILABLE\"}");
+            reply(exchange, 503, "{\"code\":\"SERVICE_UNAVAILABLE\"}");
         } else if ("admin_session=notfound".equals(headers.getFirst("Cookie"))) {
             reply(exchange, 404, "{\"code\":\"NOT_FOUND\"}");
         } else if ("admin_session=error500".equals(headers.getFirst("Cookie"))) {
-            reply(exchange, 500, "{\"code\":\"INTERNAL_ERROR\"}");
+            reply(exchange, 500, "{\"code\":\"INTERNAL_ERROR\",\"message\":\"private-db-host\"}");
+        } else if ("admin_session=disconnect".equals(headers.getFirst("Cookie"))) {
+            exchange.close();
+        } else if ("admin_session=timeout".equals(headers.getFirst("Cookie"))) {
+            // 保持连接打开，让生产配置的三秒超时终止这次校验。
+        } else if ("admin_session=bad-json".equals(headers.getFirst("Cookie"))) {
+            reply(exchange, 200, "{");
         } else if ("admin_session=empty200".equals(headers.getFirst("Cookie"))) {
             exchange.sendResponseHeaders(200, -1);
             exchange.close();

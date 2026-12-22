@@ -71,7 +71,7 @@ public class AdminAuthService {
         AdminUser admin = adminUserRepo.findByUsername(username).orElse(null);
         if (admin == null || !encoder.matches(password, admin.getPasswordHash())) {
             loginSecurityService.onLoginFailure(rateKey, clientIp);
-            throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "用户名或密码错误");
         }
 
         // 3. 确认账号仍处于启用状态，再创建会话并清除失败计数。
@@ -165,7 +165,7 @@ public class AdminAuthService {
         String normalized = normalizeOrigin(origin);
         if (!allowedOrigins.contains(normalized)) {
             log.warn("Blocked admin request from untrusted origin: {}", origin);
-            throw new BusinessException(ErrorCode.ORIGIN_NOT_ALLOWED);
+            throw new BusinessException(ErrorCode.FORBIDDEN, "请求来源不可信");
         }
     }
 

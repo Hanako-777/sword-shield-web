@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice
 // 仅在 Servlet 业务服务生效，避免依赖 common 模块的 WebFlux 网关误加载 MVC 异常处理器。
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-// 保持最低优先级，确保各微服务声明的专属异常处理器（如 Identity 存储依赖故障）能够优先匹配。
+// 保持最低优先级，确保各微服务声明的专属异常处理器能够优先匹配。
 @Order(Ordered.LOWEST_PRECEDENCE)
 public class GlobalExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);

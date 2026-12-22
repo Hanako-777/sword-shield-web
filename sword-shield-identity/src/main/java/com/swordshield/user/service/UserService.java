@@ -51,7 +51,7 @@ public class UserService {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "两次输入的密码不一致");
         }
         repo.findByUsername(username).ifPresent(u -> {
-            throw new BusinessException(ErrorCode.USERNAME_EXISTS);
+            throw new BusinessException(ErrorCode.CONFLICT, "用户名已存在");
         });
 
         // 2. 构造正常状态的用户记录并对密码进行 BCrypt 哈希。
@@ -63,14 +63,14 @@ public class UserService {
         u.setCreatedAt(Instant.now());
         u.setUpdatedAt(Instant.now());
 
-        // 3. 保存用户并签发令牌；并发注册触发用户名唯一约束时转换为 409 USERNAME_EXISTS。
+        // 3. 保存用户并签发令牌；并发注册触发用户名唯一约束时转换为 409 CONFLICT。
         // 本方法未标注事务，且 User 主键采用 IDENTITY 自增策略，repo.save 会立即执行 INSERT 并提交事务，
         // 无需额外 saveAndFlush 即可在此处捕获唯一索引冲突。
         try {
             return issueAccessToken(repo.save(u));
         } catch (DataIntegrityViolationException exception) {
             if (isUsernameUniqueViolation(exception)) {
-                throw new BusinessException(ErrorCode.USERNAME_EXISTS, exception);
+                throw new BusinessException(ErrorCode.CONFLICT, "用户名已存在", exception);
             }
             throw exception;
         }
@@ -115,9 +115,9 @@ public class UserService {
 
         try {
             User u = repo.findByUsername(username).orElseThrow(() ->
-                    new BusinessException(ErrorCode.INVALID_CREDENTIALS));
+                    new BusinessException(ErrorCode.UNAUTHORIZED, "用户名或密码错误"));
             if (!encoder.matches(password, u.getPasswordHash())) {
-                throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
+                throw new BusinessException(ErrorCode.UNAUTHORIZED, "用户名或密码错误");
             }
 
             LoginResponse session = issueAccessToken(u);

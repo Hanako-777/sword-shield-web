@@ -296,7 +296,7 @@ export interface paths {
                     headers: {
                         /** @description 与请求日志关联的追踪 ID */
                         "X-Trace-Id"?: string;
-                        /** @description admin_session; Path=/api; HttpOnly; SameSite=Lax，HTTPS 加 Secure。用户 RT 在阶段 5～6 启用，刷新仅在轮换或恢复时写 Cookie。 */
+                        /** @description 管理员登录成功后写入 admin_session; Path=/api; HttpOnly; SameSite=Lax，HTTPS 加 Secure。 */
                         "Set-Cookie"?: string;
                         "Cache-Control"?: "no-store";
                         [name: string]: unknown;
@@ -3179,7 +3179,6 @@ export interface components {
         /**
          * @description BAD_REQUEST 400 请求参数错误
          *     VALIDATION_FAILED 400 请检查提交的字段
-         *     INVALID_CREDENTIALS 401 用户名或密码错误
          *     UNAUTHORIZED 401 请先登录
          *     ACCESS_TOKEN_EXPIRED 401 访问令牌已过期
          *     ACCESS_TOKEN_INVALID 401 访问令牌无效
@@ -3189,11 +3188,8 @@ export interface components {
          *     FORBIDDEN 403 拒绝访问
          *     ACCOUNT_DISABLED 403 账号已被禁用
          *     CSRF_INVALID 403 CSRF校验失败
-         *     ORIGIN_NOT_ALLOWED 403 请求来源不可信
-         *     PERMISSION_DENIED 403 权限不足
          *     NOT_FOUND 404 资源不存在
          *     METHOD_NOT_ALLOWED 405 请求方法不支持
-         *     USERNAME_EXISTS 409 用户名已存在
          *     ALREADY_REGISTERED 409 已报名该活动
          *     CONFLICT 409 资源状态冲突
          *     PAYLOAD_TOO_LARGE 413 请求内容过大
@@ -3202,7 +3198,6 @@ export interface components {
          *     TOO_MANY_REQUESTS 429 请求过于频繁，请稍后重试
          *     INTERNAL_ERROR 500 服务器内部错误
          *     BAD_GATEWAY 502 上游服务响应异常
-         *     AUTH_SERVICE_UNAVAILABLE 503 认证服务暂不可用
          *     SERVICE_UNAVAILABLE 503 服务暂不可用
          *     GATEWAY_TIMEOUT 504 上游服务响应超时
          * @enum {string}
@@ -3525,7 +3520,7 @@ export interface components {
                 "application/json": components["schemas"]["ApiErrorResponse"];
             };
         };
-        /** @description INVALID_CREDENTIALS、UNAUTHORIZED、ACCESS_TOKEN_EXPIRED、ACCESS_TOKEN_INVALID、REFRESH_TOKEN_INVALID、REFRESH_TOKEN_REUSED、ADMIN_SESSION_INVALID */
+        /** @description UNAUTHORIZED、ACCESS_TOKEN_EXPIRED、ACCESS_TOKEN_INVALID、REFRESH_TOKEN_INVALID、REFRESH_TOKEN_REUSED、ADMIN_SESSION_INVALID */
         Http401: {
             headers: {
                 /** @description 与请求日志关联的追踪 ID */
@@ -3536,7 +3531,7 @@ export interface components {
                 "application/json": components["schemas"]["ApiErrorResponse"];
             };
         };
-        /** @description FORBIDDEN、ACCOUNT_DISABLED、CSRF_INVALID、ORIGIN_NOT_ALLOWED、PERMISSION_DENIED */
+        /** @description FORBIDDEN、ACCOUNT_DISABLED、CSRF_INVALID */
         Http403: {
             headers: {
                 /** @description 与请求日志关联的追踪 ID */
@@ -3547,7 +3542,7 @@ export interface components {
                 "application/json": components["schemas"]["ApiErrorResponse"];
             };
         };
-        /** @description USERNAME_EXISTS、ALREADY_REGISTERED、CONFLICT */
+        /** @description ALREADY_REGISTERED、CONFLICT */
         Http409: {
             headers: {
                 /** @description 与请求日志关联的追踪 ID */
@@ -3591,7 +3586,7 @@ export interface components {
                 "application/json": components["schemas"]["ApiErrorResponse"];
             };
         };
-        /** @description AUTH_SERVICE_UNAVAILABLE、SERVICE_UNAVAILABLE */
+        /** @description SERVICE_UNAVAILABLE */
         Http503: {
             headers: {
                 /** @description 与请求日志关联的追踪 ID */
@@ -3622,7 +3617,6 @@ export type $defs = Record<string, never>;
 export enum ErrorCode {
     BAD_REQUEST = "BAD_REQUEST",
     VALIDATION_FAILED = "VALIDATION_FAILED",
-    INVALID_CREDENTIALS = "INVALID_CREDENTIALS",
     UNAUTHORIZED = "UNAUTHORIZED",
     ACCESS_TOKEN_EXPIRED = "ACCESS_TOKEN_EXPIRED",
     ACCESS_TOKEN_INVALID = "ACCESS_TOKEN_INVALID",
@@ -3632,11 +3626,8 @@ export enum ErrorCode {
     FORBIDDEN = "FORBIDDEN",
     ACCOUNT_DISABLED = "ACCOUNT_DISABLED",
     CSRF_INVALID = "CSRF_INVALID",
-    ORIGIN_NOT_ALLOWED = "ORIGIN_NOT_ALLOWED",
-    PERMISSION_DENIED = "PERMISSION_DENIED",
     NOT_FOUND = "NOT_FOUND",
     METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED",
-    USERNAME_EXISTS = "USERNAME_EXISTS",
     ALREADY_REGISTERED = "ALREADY_REGISTERED",
     CONFLICT = "CONFLICT",
     PAYLOAD_TOO_LARGE = "PAYLOAD_TOO_LARGE",
@@ -3645,7 +3636,6 @@ export enum ErrorCode {
     TOO_MANY_REQUESTS = "TOO_MANY_REQUESTS",
     INTERNAL_ERROR = "INTERNAL_ERROR",
     BAD_GATEWAY = "BAD_GATEWAY",
-    AUTH_SERVICE_UNAVAILABLE = "AUTH_SERVICE_UNAVAILABLE",
     SERVICE_UNAVAILABLE = "SERVICE_UNAVAILABLE",
     GATEWAY_TIMEOUT = "GATEWAY_TIMEOUT"
 }

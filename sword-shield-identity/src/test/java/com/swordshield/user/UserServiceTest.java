@@ -1,6 +1,9 @@
 package com.swordshield.user;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.swordshield.common.JwtUtil;
+import org.springframework.dao.DataAccessResourceFailureException;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import com.swordshield.user.domain.User;
 import com.swordshield.user.repository.UserRepository;
 import com.swordshield.user.service.LoginSecurityService;
@@ -69,11 +72,38 @@ public class UserServiceTest {
                 .andExpect(jsonPath("$.data").doesNotExist());
 
         // 3. 输入错误与认证失败有不同的状态和错误码。
-        mvc.perform(post("/api/user/auth/login").contentType("application/json").content("{}"))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        var validation = mvc.perform(post("/api/user/auth/login").contentType("application/json").content("{}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors.username").value("用户名不能为空"))
+                .andExpect(jsonPath("$.errors.password").value("密码不能为空"))
+                .andReturn().getResponse();
+        var body = new ObjectMapper().readTree(validation.getContentAsByteArray());
+        Assertions.assertEquals(body.get("errors").elements().next().asText(), body.get("message").asText());
         mvc.perform(post("/api/user/auth/login").contentType("application/json")
                         .content("{\"username\":\"missing\",\"password\":\"test123\"}"))
                 .andExpect(status().isUnauthorized()).andExpect(header().exists("X-Trace-Id"))
-                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+                .andExpect(jsonPath("$.message").value("用户名或密码错误"));
+
+        // 4. 框架错误沿用原有状态和 Allow 头。
+        mvc.perform(post("/api/user/auth/login").contentType("application/json").content("{"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("BAD_REQUEST"));
+        mvc.perform(get("/api/user/auth/login"))
+                .andExpect(status().isMethodNotAllowed()).andExpect(header().string("Allow", "POST"))
+                .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"));
+
+        // 5. 用户名冲突保留具体提示，数据库系统故障对外只返回安全提示和追踪号。
+        Mockito.when(users.findByUsername("alice")).thenReturn(Optional.of(new User()));
+        var registration = post("/api/user/auth/register").contentType("application/json")
+                .content("{\"username\":\"alice\",\"password\":\"test123\",\"confirmPassword\":\"test123\"}");
+        mvc.perform(registration).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONFLICT")).andExpect(jsonPath("$.message").value("用户名已存在"));
+        Mockito.when(users.findByUsername("alice")).thenThrow(new DataAccessResourceFailureException("private-db-host"));
+        String traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
+        mvc.perform(registration.header("X-Trace-Id", traceId))
+                .andExpect(status().isInternalServerError()).andExpect(content().contentTypeCompatibleWith("application/json"))
+                .andExpect(header().string("X-Trace-Id", traceId)).andExpect(jsonPath("$.traceId").value(traceId))
+                .andExpect(jsonPath("$.code").value("INTERNAL_ERROR")).andExpect(jsonPath("$.message").value("服务器内部错误"))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("private-db-host"))));
     }
 }

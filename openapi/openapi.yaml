@@ -223,8 +223,7 @@ paths:
             Set-Cookie:
               schema:
                 type: string
-              description: admin_session; Path=/api; HttpOnly; SameSite=Lax，HTTPS 加 Secure。用户 RT 在阶段 5～6 启用，刷新仅在轮换或恢复时写
-                Cookie。
+              description: 管理员登录成功后写入 admin_session; Path=/api; HttpOnly; SameSite=Lax，HTTPS 加 Secure。
             Cache-Control:
               schema:
                 type: string
@@ -2121,7 +2120,6 @@ components:
       enum:
       - BAD_REQUEST
       - VALIDATION_FAILED
-      - INVALID_CREDENTIALS
       - UNAUTHORIZED
       - ACCESS_TOKEN_EXPIRED
       - ACCESS_TOKEN_INVALID
@@ -2131,11 +2129,8 @@ components:
       - FORBIDDEN
       - ACCOUNT_DISABLED
       - CSRF_INVALID
-      - ORIGIN_NOT_ALLOWED
-      - PERMISSION_DENIED
       - NOT_FOUND
       - METHOD_NOT_ALLOWED
-      - USERNAME_EXISTS
       - ALREADY_REGISTERED
       - CONFLICT
       - PAYLOAD_TOO_LARGE
@@ -2144,14 +2139,11 @@ components:
       - TOO_MANY_REQUESTS
       - INTERNAL_ERROR
       - BAD_GATEWAY
-      - AUTH_SERVICE_UNAVAILABLE
       - SERVICE_UNAVAILABLE
       - GATEWAY_TIMEOUT
       description: 'BAD_REQUEST 400 请求参数错误
 
         VALIDATION_FAILED 400 请检查提交的字段
-
-        INVALID_CREDENTIALS 401 用户名或密码错误
 
         UNAUTHORIZED 401 请先登录
 
@@ -2171,15 +2163,9 @@ components:
 
         CSRF_INVALID 403 CSRF校验失败
 
-        ORIGIN_NOT_ALLOWED 403 请求来源不可信
-
-        PERMISSION_DENIED 403 权限不足
-
         NOT_FOUND 404 资源不存在
 
         METHOD_NOT_ALLOWED 405 请求方法不支持
-
-        USERNAME_EXISTS 409 用户名已存在
 
         ALREADY_REGISTERED 409 已报名该活动
 
@@ -2196,8 +2182,6 @@ components:
         INTERNAL_ERROR 500 服务器内部错误
 
         BAD_GATEWAY 502 上游服务响应异常
-
-        AUTH_SERVICE_UNAVAILABLE 503 认证服务暂不可用
 
         SERVICE_UNAVAILABLE 503 服务暂不可用
 
@@ -2850,7 +2834,7 @@ components:
           schema:
             $ref: '#/components/schemas/ApiErrorResponse'
     Http401:
-      description: INVALID_CREDENTIALS、UNAUTHORIZED、ACCESS_TOKEN_EXPIRED、ACCESS_TOKEN_INVALID、REFRESH_TOKEN_INVALID、REFRESH_TOKEN_REUSED、ADMIN_SESSION_INVALID
+      description: UNAUTHORIZED、ACCESS_TOKEN_EXPIRED、ACCESS_TOKEN_INVALID、REFRESH_TOKEN_INVALID、REFRESH_TOKEN_REUSED、ADMIN_SESSION_INVALID
       headers:
         X-Trace-Id:
           description: 与请求日志关联的追踪 ID
@@ -2861,7 +2845,7 @@ components:
           schema:
             $ref: '#/components/schemas/ApiErrorResponse'
     Http403:
-      description: FORBIDDEN、ACCOUNT_DISABLED、CSRF_INVALID、ORIGIN_NOT_ALLOWED、PERMISSION_DENIED
+      description: FORBIDDEN、ACCOUNT_DISABLED、CSRF_INVALID
       headers:
         X-Trace-Id:
           description: 与请求日志关联的追踪 ID
@@ -2872,7 +2856,7 @@ components:
           schema:
             $ref: '#/components/schemas/ApiErrorResponse'
     Http409:
-      description: USERNAME_EXISTS、ALREADY_REGISTERED、CONFLICT
+      description: ALREADY_REGISTERED、CONFLICT
       headers:
         X-Trace-Id:
           description: 与请求日志关联的追踪 ID
@@ -2916,7 +2900,7 @@ components:
           schema:
             $ref: '#/components/schemas/ApiErrorResponse'
     Http503:
-      description: AUTH_SERVICE_UNAVAILABLE、SERVICE_UNAVAILABLE
+      description: SERVICE_UNAVAILABLE
       headers:
         X-Trace-Id:
           description: 与请求日志关联的追踪 ID

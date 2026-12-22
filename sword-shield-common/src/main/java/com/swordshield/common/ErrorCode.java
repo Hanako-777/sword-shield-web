@@ -6,12 +6,11 @@ import org.springframework.http.HttpStatus;
  * 公开错误码枚举（枚举名是公开契约，提示文字可以独立修改）。
  *
  * <p>准入铁律：只用于弹窗提示的失败一律复用通用大类码（BAD_REQUEST / CONFLICT / UNPROCESSABLE_ENTITY），
- * 仅当调用方需要按 code 写 if 分支或单独监控时才新增专属枚举。
+ * 仅当调用方需要按 code 写 if 分支时才新增专属枚举。
  */
 public enum ErrorCode {
     BAD_REQUEST(HttpStatus.BAD_REQUEST, "请求参数错误"),
     VALIDATION_FAILED(HttpStatus.BAD_REQUEST, "请检查提交的字段"),
-    INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "用户名或密码错误"),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "请先登录"),
     ACCESS_TOKEN_EXPIRED(HttpStatus.UNAUTHORIZED, "访问令牌已过期"),
     ACCESS_TOKEN_INVALID(HttpStatus.UNAUTHORIZED, "访问令牌无效"),
@@ -21,11 +20,8 @@ public enum ErrorCode {
     FORBIDDEN(HttpStatus.FORBIDDEN, "拒绝访问"),
     ACCOUNT_DISABLED(HttpStatus.FORBIDDEN, "账号已被禁用"),
     CSRF_INVALID(HttpStatus.FORBIDDEN, "CSRF校验失败"),
-    ORIGIN_NOT_ALLOWED(HttpStatus.FORBIDDEN, "请求来源不可信"),
-    PERMISSION_DENIED(HttpStatus.FORBIDDEN, "权限不足"),
     NOT_FOUND(HttpStatus.NOT_FOUND, "资源不存在"),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "请求方法不支持"),
-    USERNAME_EXISTS(HttpStatus.CONFLICT, "用户名已存在"),
     ALREADY_REGISTERED(HttpStatus.CONFLICT, "您已报名该活动，无需重复报名"),
     CONFLICT(HttpStatus.CONFLICT, "资源状态冲突"),
     PAYLOAD_TOO_LARGE(HttpStatus.PAYLOAD_TOO_LARGE, "请求内容过大"),
@@ -34,7 +30,6 @@ public enum ErrorCode {
     TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "请求过于频繁，请稍后重试"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "服务器内部错误"),
     BAD_GATEWAY(HttpStatus.BAD_GATEWAY, "上游服务响应异常"),
-    AUTH_SERVICE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "认证服务暂不可用"),
     SERVICE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "服务暂不可用"),
     GATEWAY_TIMEOUT(HttpStatus.GATEWAY_TIMEOUT, "上游服务响应超时");
 

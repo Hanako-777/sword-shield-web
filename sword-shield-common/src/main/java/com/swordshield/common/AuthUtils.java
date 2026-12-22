@@ -132,7 +132,7 @@ public final class AuthUtils {
      *
      * @param authorization Authorization头的值
      * @return 管理员主题信息
-     * @throws BusinessException 未认证时抛出 UNAUTHORIZED，非管理员时抛出 PERMISSION_DENIED
+     * @throws BusinessException 未认证时抛出 UNAUTHORIZED，非管理员时抛出 FORBIDDEN
      */
     public static String requireAdminSubject(String authorization) {
         String subject = requireSubject(authorization);
@@ -140,7 +140,7 @@ public final class AuthUtils {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
         if (!subject.startsWith(ADMIN_PREFIX)) {
-            throw new BusinessException(ErrorCode.PERMISSION_DENIED, "无权限访问，需要管理员权限");
+            throw new BusinessException(ErrorCode.FORBIDDEN, "无权限访问，需要管理员权限");
         }
         return subject;
     }
@@ -151,7 +151,7 @@ public final class AuthUtils {
      * @param subjectHeader 网关注入的主题头信息（如X-Auth-Subject）
      * @param authorization Authorization头的值
      * @return 管理员主题信息
-     * @throws BusinessException 未认证时抛出 UNAUTHORIZED，非管理员时抛出 PERMISSION_DENIED
+     * @throws BusinessException 未认证时抛出 UNAUTHORIZED，非管理员时抛出 FORBIDDEN
      */
     public static String requireAdminSubject(String subjectHeader, String authorization) {
         String subject = requireSubject(subjectHeader, authorization);
@@ -159,7 +159,7 @@ public final class AuthUtils {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
         if (!subject.startsWith(ADMIN_PREFIX)) {
-            throw new BusinessException(ErrorCode.PERMISSION_DENIED, "无权限访问，需要管理员权限");
+            throw new BusinessException(ErrorCode.FORBIDDEN, "无权限访问，需要管理员权限");
         }
         return subject;
     }

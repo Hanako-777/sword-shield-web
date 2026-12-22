@@ -127,7 +127,7 @@ public class SecurityConfig {
                 .requestCache(cache -> cache.requestCache(NoOpServerRequestCache.getInstance()))
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((exchange, failure) -> errors.writeError(exchange, ErrorCode.UNAUTHORIZED))
-                        .accessDeniedHandler((exchange, failure) -> errors.writeError(exchange, ErrorCode.PERMISSION_DENIED)));
+                        .accessDeniedHandler((exchange, failure) -> errors.writeError(exchange, ErrorCode.FORBIDDEN)));
     }
 
     /**

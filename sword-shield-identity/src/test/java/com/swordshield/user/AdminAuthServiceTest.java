@@ -91,7 +91,8 @@ public class AdminAuthServiceTest {
         // 4. POST 非法 Origin 拒绝
         BusinessException badOrigin = Assertions.assertThrows(BusinessException.class, () ->
                 service.validateSession(loginRes.sessionId(), "POST", loginRes.csrfToken(), "https://evil.com", true));
-        Assertions.assertEquals(ErrorCode.ORIGIN_NOT_ALLOWED, badOrigin.error);
+        Assertions.assertEquals(ErrorCode.FORBIDDEN, badOrigin.error);
+        Assertions.assertEquals("请求来源不可信", badOrigin.getMessage());
 
         // 5. POST 正确 Origin + 正确 CSRF Token 放行
         var postRes = service.validateSession(
