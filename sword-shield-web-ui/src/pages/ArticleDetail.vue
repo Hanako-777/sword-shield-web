@@ -33,7 +33,7 @@
 
         <!-- Main Body -->
         <div class="article-body">
-          <div class="typo-content" v-html="item.body"></div>
+          <div class="typo-content" v-html="safeBody"></div>
         </div>
 
         <!-- Action Bar (Like/Share) -->
@@ -218,8 +218,9 @@
  * - POST `/interaction/like`、GET `/interaction/likes/count`、POST `/interaction/share`
  * - POST `/content/poster`、GET `/content/poster/jobs/:jobId`
  */
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import DOMPurify from 'dompurify'
 import Icon from '../components/ui/Icon.vue'
 import api from '../api'
 import { ElMessage } from 'element-plus'
@@ -239,6 +240,8 @@ function loadComments() {
 const route = useRoute()
 const router = useRouter()
 const item = ref<any>(null)
+/** 经 DOMPurify 消毒后的文章正文 HTML，保留正常排版同时过滤脚本与危险属性。 */
+const safeBody = computed(() => DOMPurify.sanitize(item.value?.body ?? ''))
 const comments = ref<any[]>([])
 const comment = ref('')
 const likeCount = ref(0)

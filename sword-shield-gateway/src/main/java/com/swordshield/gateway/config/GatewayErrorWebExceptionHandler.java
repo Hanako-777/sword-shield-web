@@ -1,11 +1,13 @@
 package com.swordshield.gateway.config;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.swordshield.common.ErrorCode;
+import com.swordshield.common.ApiErrorResponse;
 import com.swordshield.common.BusinessException;
-import org.springframework.http.ProblemDetail;
+import com.swordshield.common.ErrorCode;
 import com.swordshield.common.TraceUtils;
 import com.swordshield.gateway.GatewayTraceContext;
+import java.util.concurrent.TimeoutException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -21,11 +23,8 @@ import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebExceptionHandler;
 import reactor.core.publisher.Mono;
 
-import java.util.concurrent.TimeoutException;
-
 /**
- * 网关错误处理异常处理器
- * 负责处理网关层的异常，统一返回格式化的错误响应
+ * 网关 WebFlux 全局异常处理器，同时供网关安全链复用，统一输出 {@link ApiErrorResponse}。
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -35,21 +34,17 @@ public class GatewayErrorWebExceptionHandler implements WebExceptionHandler {
     private final ObjectMapper objectMapper;
     private final GatewayTraceContext traceContext;
 
-    /**
-     * 构造函数
-     * @param objectMapper JSON对象映射器，用于序列化响应体
-     * @param traceContext 链路追踪上下文，用于获取和设置追踪信息
-     */
     public GatewayErrorWebExceptionHandler(ObjectMapper objectMapper, GatewayTraceContext traceContext) {
         this.objectMapper = objectMapper;
         this.traceContext = traceContext;
     }
 
     /**
-     * 处理异常并返回统一格式的错误响应
-     * @param exchange 服务器Web交换对象
-     * @param ex 抛出的异常对象
-     * @return Mono<Void> 异步处理结果
+     * 拦截网关转发及过滤器链抛出的异常，统一转为标准错误 JSON。
+     *
+     * @param exchange 当前网关请求上下文
+     * @param ex       抛出的异常
+     * @return 异步写出完成信号
      */
     @Override
     public Mono<Void> handle(ServerWebExchange exchange, Throwable ex) {
@@ -57,120 +52,71 @@ public class GatewayErrorWebExceptionHandler implements WebExceptionHandler {
             return Mono.error(ex);
         }
 
-        // 1. 仅返回允许公开的错误，不把网络地址和异常文本写入响应。
-        ProblemDetail problem = ex instanceof BusinessException failure
-                ? failure.error.problem() : ErrorCode.httpProblem(resolveStatus(ex).value());
-        logException(exchange, ex, HttpStatus.valueOf(problem.getStatus()), problem.getDetail());
-        return writeProblem(exchange, problem);
-    }
-
-    /** 在网关异常和安全链中写出相同格式的 HTTP 错误。 */
-    Mono<Void> writeProblem(ServerWebExchange exchange, ProblemDetail problem) {
-        final byte[] bytes;
-        try {
-            bytes = objectMapper.writeValueAsBytes(problem);
-        } catch (com.fasterxml.jackson.core.JsonProcessingException exception) {
-            return Mono.error(exception);
+        // 1. 业务异常保留自身状态与提示；其余异常映射为标准 HTTP 状态与通用大类码。
+        if (ex instanceof BusinessException e) {
+            return writeError(exchange, e.error.status.value(), e.error, e.getMessage(), e);
         }
-        exchange.getResponse().setStatusCode(HttpStatus.valueOf(problem.getStatus()));
-        exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_PROBLEM_JSON);
-        exchange.getResponse().getHeaders().setContentLength(bytes.length);
-        return exchange.getResponse().writeWith(Mono.just(exchange.getResponse().bufferFactory().wrap(bytes)));
+        int status = resolveStatus(ex);
+        ErrorCode error = ErrorCode.fromHttpStatus(status);
+        return writeError(exchange, status, error, error.message, ex);
     }
 
     /**
-     * 记录异常日志，根据状态码级别选择不同的日志级别
-     * 同时处理链路追踪ID的设置和清理
-     * @param exchange 服务器Web交换对象
-     * @param ex 抛出的异常对象
-     * @param status HTTP状态码
-     * @param message 异常消息
+     * 供网关安全链在 401/403 拒绝时复用，统一输出 ApiErrorResponse。
+     *
+     * @param exchange 当前网关请求上下文
+     * @param error    拒绝原因对应的错误码
+     * @return 异步写出完成信号
      */
-    private void logException(ServerWebExchange exchange, Throwable ex, HttpStatus status, String message) {
-        String method = exchange.getRequest().getMethod() == null ? "?" : exchange.getRequest().getMethod().name();
+    Mono<Void> writeError(ServerWebExchange exchange, ErrorCode error) {
+        return writeError(exchange, error.status.value(), error, error.message, null);
+    }
+
+    private Mono<Void> writeError(ServerWebExchange exchange, int status, ErrorCode error, String message, Throwable ex) {
+        String traceId = traceContext.ensureTraceInfo(exchange).traceId();
+        ApiErrorResponse body = ApiErrorResponse.of(error, message, traceId);
+
+        // 1. 分级记日志：5xx 打完整堆栈，403/429 记 warn，其余 4xx 记简短 info。
         String path = exchange.getRequest().getURI().getRawPath();
-
-        GatewayTraceContext.TraceInfo traceInfo = traceContext == null ? null : traceContext.ensureTraceInfo(exchange);
-        String traceId = traceInfo == null ? null : traceInfo.traceId();
-        boolean setTraceId = traceId != null && !traceId.isBlank() && MDC.get(TraceUtils.TRACE_ID_MDC_KEY) == null;
-        boolean setOtelTraceId = traceId != null && !traceId.isBlank() && MDC.get(TraceUtils.OTEL_TRACE_ID_MDC_KEY) == null;
-        if (setTraceId) {
-            MDC.put(TraceUtils.TRACE_ID_MDC_KEY, traceId);
-        }
-        if (setOtelTraceId) {
-            MDC.put(TraceUtils.OTEL_TRACE_ID_MDC_KEY, traceId);
-        }
+        MDC.put(TraceUtils.TRACE_ID_MDC_KEY, traceId);
         try {
-            if (status.is5xxServerError()) {
-                log.error("GW {} {} -> {} {}", method, path, status.value(), message, ex);
-                return;
+            if (status >= 500) {
+                log.error("GW {} -> {} code={}", path, status, body.code(), ex);
+            } else if (status == 403 || status == 429) {
+                log.warn("GW {} -> {} code={}", path, status, body.code());
+            } else {
+                log.info("GW {} -> {} code={}", path, status, body.code());
             }
-            if (status == HttpStatus.TOO_MANY_REQUESTS) {
-                log.warn("GW {} {} -> {} {}", method, path, status.value(), message);
-                return;
-            }
-            if (status == HttpStatus.UNAUTHORIZED || status == HttpStatus.FORBIDDEN) {
-                log.info("GW {} {} -> {}", method, path, status.value());
-                return;
-            }
-            log.warn("GW {} {} -> {} {}", method, path, status.value(), message);
         } finally {
-            if (setOtelTraceId) {
-                MDC.remove(TraceUtils.OTEL_TRACE_ID_MDC_KEY);
-            }
-            if (setTraceId) {
-                MDC.remove(TraceUtils.TRACE_ID_MDC_KEY);
-            }
+            // 异步线程复用，记完日志立刻清理 MDC 防止不同请求串号。
+            MDC.remove(TraceUtils.TRACE_ID_MDC_KEY);
+        }
+
+        // 2. 写出 application/json 响应正文。
+        try {
+            byte[] bytes = objectMapper.writeValueAsBytes(body);
+            exchange.getResponse().setStatusCode(HttpStatus.valueOf(status));
+            exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
+            exchange.getResponse().getHeaders().setContentLength(bytes.length);
+            return exchange.getResponse().writeWith(Mono.just(exchange.getResponse().bufferFactory().wrap(bytes)));
+        } catch (JsonProcessingException e) {
+            return Mono.error(e);
         }
     }
 
-    /**
-     * 根据异常类型解析对应的HTTP状态码
-     * @param ex 抛出的异常对象
-     * @return HttpStatus 对应的HTTP状态码
-     */
-    private HttpStatus resolveStatus(Throwable ex) {
+    private int resolveStatus(Throwable ex) {
         if (ex instanceof ResponseStatusException rse) {
-            return HttpStatus.valueOf(rse.getStatusCode().value());
+            return rse.getStatusCode().value();
         }
-        if (ex instanceof NotFoundException nfe) {
-            // gateway 找不到服务实例/路由时通常会抛该异常
-            org.springframework.http.HttpStatusCode code = nfe.getStatusCode();
-            return HttpStatus.valueOf(code == null ? HttpStatus.SERVICE_UNAVAILABLE.value() : code.value());
+        if (ex instanceof NotFoundException) {
+            return 503;
         }
         if (ex instanceof WebClientRequestException) {
-            return HttpStatus.BAD_GATEWAY;
+            return 502;
         }
         if (ex instanceof TimeoutException) {
-            return HttpStatus.GATEWAY_TIMEOUT;
+            return 504;
         }
-        if (hasCause(ex, TimeoutException.class)) {
-            return HttpStatus.GATEWAY_TIMEOUT;
-        }
-        if (hasCause(ex, java.net.ConnectException.class) || hasCause(ex, java.net.SocketTimeoutException.class)) {
-            return HttpStatus.BAD_GATEWAY;
-        }
-        if (hasCause(ex, io.netty.handler.timeout.ReadTimeoutException.class) ||
-                hasCause(ex, io.netty.handler.timeout.WriteTimeoutException.class)) {
-            return HttpStatus.GATEWAY_TIMEOUT;
-        }
-        return HttpStatus.INTERNAL_SERVER_ERROR;
+        return 500;
     }
-
-    /**
-     * 检查异常链中是否包含指定类型的异常
-     * @param ex 异常对象
-     * @param type 要检查的异常类型
-     * @return boolean 是否包含指定类型的异常
-     */
-    private boolean hasCause(Throwable ex, Class<? extends Throwable> type) {
-        Throwable cur = ex;
-        int depth = 0;
-        while (cur != null && depth++ < 12) {
-            if (type.isInstance(cur)) return true;
-            cur = cur.getCause();
-        }
-        return false;
-    }
-
 }

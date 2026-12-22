@@ -14,8 +14,11 @@
             v-model="form.username"
             placeholder="请输入用户名"
             size="large"
-            prefix-icon="User"
-          />
+          >
+            <template #prefix>
+              <Icon name="user" :size="16" />
+            </template>
+          </el-input>
         </el-form-item>
         <el-form-item>
           <el-input
@@ -23,9 +26,12 @@
             type="password"
             placeholder="请输入密码"
             size="large"
-            prefix-icon="Lock"
             show-password
-          />
+          >
+            <template #prefix>
+              <Icon name="lock" :size="16" />
+            </template>
+          </el-input>
         </el-form-item>
         <el-form-item>
           <el-button
@@ -64,6 +70,7 @@ import { useRouter, useRoute } from 'vue-router'
 import api, { saveLogin } from '../api'
 import type { components } from '../generated/openapi'
 import { ElMessage } from 'element-plus'
+import Icon from '@/components/ui/Icon.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -81,13 +88,39 @@ async function login() {
     const { data } = await api.post<components['schemas']['LoginResponse']>('/user/auth/login', form)
     saveLogin(data)
     ElMessage.success('登录成功')
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
-    router.push(redirect)
+    router.push(resolveSafeRedirect(route.query.redirect))
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '请求失败，请稍后重试')
   } finally {
     loading.value = false
   }
+}
+
+/**
+ * 校验登录后回跳地址，只允许跳转到已注册的前台站内页面。
+ *
+ * @param raw 路由 query 中的 redirect 参数
+ * @returns 安全的站内路径，不合法时回退到首页 `'/'`
+ */
+function resolveSafeRedirect(raw: unknown): string {
+  // 1. 仅接受单斜杠开头的站内相对路径，拦截外部域名或协议相对路径（如 //evil.com）。
+  if (typeof raw !== 'string' || !raw.startsWith('/') || raw.startsWith('//')) {
+    return '/'
+  }
+
+  // 2. 确认目标路径已注册且不属于登录、注册或管理后台，避免跳到空白页或错误端。
+  const target = router.resolve(raw).matched.at(-1)
+  if (
+    !target
+    || target.path === '/login'
+    || target.path === '/register'
+    || target.path === '/admin'
+    || target.path.startsWith('/admin/')
+  ) {
+    return '/'
+  }
+
+  return raw
 }
 </script>
 

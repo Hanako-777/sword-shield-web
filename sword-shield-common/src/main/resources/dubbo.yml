@@ -28,4 +28,4 @@ dubbo:
     filter: traceContextFilter
   provider:
     timeout: 3000
-    filter: traceContextFilter
+    filter: traceContextFilter,rpcExceptionFilter

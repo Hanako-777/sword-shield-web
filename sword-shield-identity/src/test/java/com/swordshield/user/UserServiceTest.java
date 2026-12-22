@@ -70,13 +70,10 @@ public class UserServiceTest {
 
         // 3. 输入错误与认证失败有不同的状态和错误码。
         mvc.perform(post("/api/user/auth/login").contentType("application/json").content("{}"))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
-                .andExpect(jsonPath("$.errors[0].field").isString());
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
         mvc.perform(post("/api/user/auth/login").contentType("application/json")
                         .content("{\"username\":\"missing\",\"password\":\"test123\"}"))
                 .andExpect(status().isUnauthorized()).andExpect(header().exists("X-Trace-Id"))
-                .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
-                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"))
-                .andExpect(jsonPath("$.status").value(401));
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
     }
 }

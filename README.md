@@ -274,7 +274,7 @@ export FILE_LOCAL_DIR=./uploads
 ### HTTP 接口和生成类型
 
 - 现行[浏览器契约](openapi/openapi.yaml)和[网关内部契约](openapi/internal.yaml)分别维护。在 sword-shield-web-ui 运行 npm ci 和 npm run generate:api。生成文件 src/generated/openapi.ts 仅包含浏览器接口，随契约一起提交。
-- 成功直接返回业务对象或集合。没有内容时返回 204。文件和预签名地址使用二进制或文本。失败按实际 HTTP 状态返回 application/problem+json，使用 ErrorCode 枚举名判断原因，detail 供展示，errors 可标出表单字段。X-Trace-Id 用于关联请求日志。
+- 成功直接返回业务对象或集合。没有内容时返回 204。文件和预签名地址使用二进制或文本。失败按实际 HTTP 状态返回 `application/json` 极简 `ApiErrorResponse`（`{ code, message, traceId, errors? }`），使用 `ErrorCode` 枚举名判断原因，`message` 供展示，`errors` 为扁平字段映射。响应头 `X-Trace-Id` 用于关联请求日志。
 - 用户登录 POST /api/user/auth/login，注册 POST /api/user/auth/register。响应包含 accessToken 和 user。管理员登录及 me 返回 csrfToken 和 admin，退出成功无正文。Gateway 按原始 HTTP 方法调用 /internal/admin/auth/verify。
 - 当前完成公共接口迁移。用户 refresh、logout 是后续契约，尚未开通。当前用户 AT 仍采用原签名与存储方案，后台仍由 Identity 管理 Redis 会话，后续按开发计划迁移。
 

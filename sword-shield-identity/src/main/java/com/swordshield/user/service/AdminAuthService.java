@@ -4,7 +4,6 @@ import com.swordshield.common.ErrorCode;
 import com.swordshield.common.BusinessException;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.swordshield.common.ForbiddenException;
 import com.swordshield.user.domain.AdminUser;
 import com.swordshield.user.repository.AdminUserRepository;
 import org.slf4j.Logger;
@@ -63,32 +62,30 @@ public class AdminAuthService {
     }
 
     public AdminLoginResult login(String username, String password, String clientIp, String origin) {
+        // 1. 校验请求来源并执行登录频控与锁定检查。
         verifyOrigin(origin);
         String rateKey = "admin:" + (username == null ? "" : username.trim());
         loginSecurityService.beforeLogin(rateKey, clientIp);
 
-        try {
-            AdminUser admin = adminUserRepo.findByUsername(username)
-                    .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_CREDENTIALS));
-
-            if (!encoder.matches(password, admin.getPasswordHash())) {
-                throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
-            }
-
-            if (admin.getStatus() == null || admin.getStatus() != 1) {
-                throw new ForbiddenException(ErrorCode.ACCOUNT_DISABLED);
-            }
-
-            String sessionId = randomHex(32);
-            String csrfToken = randomHex(32);
-            saveSession(sessionId, admin.getId(), csrfToken);
-            loginSecurityService.onLoginSuccess(rateKey);
-
-            return new AdminLoginResult(sessionId, csrfToken, toProfile(admin, csrfToken));
-        } catch (BusinessException e) {
+        // 2. 核对管理员账号与密码；仅在凭证错误时计入失败次数。
+        AdminUser admin = adminUserRepo.findByUsername(username).orElse(null);
+        if (admin == null || !encoder.matches(password, admin.getPasswordHash())) {
             loginSecurityService.onLoginFailure(rateKey, clientIp);
-            throw e;
+            throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
         }
+
+        // 3. 确认账号仍处于启用状态，再创建会话并清除失败计数。
+        // 账号已禁用属于状态拒绝而非密码猜解，不计入登录失败锁定。
+        if (admin.getStatus() == null || admin.getStatus() != 1) {
+            throw new BusinessException(ErrorCode.ACCOUNT_DISABLED);
+        }
+
+        String sessionId = randomHex(32);
+        String csrfToken = randomHex(32);
+        saveSession(sessionId, admin.getId(), csrfToken);
+        loginSecurityService.onLoginSuccess(rateKey);
+
+        return new AdminLoginResult(sessionId, csrfToken, toProfile(admin, csrfToken));
     }
 
     /**
@@ -111,30 +108,30 @@ public class AdminAuthService {
         }
 
         if (!StringUtils.hasText(sessionId)) {
-            throw new SecurityException("未登录，请先登录");
+            throw new BusinessException(ErrorCode.ADMIN_SESSION_INVALID);
         }
 
         SessionRecord record = readSession(sessionId);
         if (record == null) {
-            throw new SecurityException("登录会话已过期，请重新登录");
+            throw new BusinessException(ErrorCode.ADMIN_SESSION_INVALID);
         }
 
         if (enforceCsrf && writeRequest) {
             if (!constantTimeEquals(record.csrfToken(), csrfHeader)) {
-                throw new ForbiddenException(ErrorCode.CSRF_INVALID);
+                throw new BusinessException(ErrorCode.CSRF_INVALID);
             }
         }
 
         AdminUser admin = adminUserRepo.findById(record.adminId())
                 .orElseThrow(() -> {
                     redis.delete(sessionKey(sessionId));
-                    return new SecurityException("管理员账号不存在");
+                    return new BusinessException(ErrorCode.ADMIN_SESSION_INVALID);
                 });
 
         if (admin.getStatus() == null || admin.getStatus() != 1) {
             // 账号重新启用后，未触发禁用校验的设备可以继续使用未到期的会话。
             redis.delete(sessionKey(sessionId));
-            throw new ForbiddenException(ErrorCode.ACCOUNT_DISABLED);
+            throw new BusinessException(ErrorCode.ACCOUNT_DISABLED);
         }
 
         redis.expire(sessionKey(sessionId), SESSION_TTL);
@@ -156,7 +153,7 @@ public class AdminAuthService {
             return;
         }
         if (!constantTimeEquals(record.csrfToken(), csrfHeader)) {
-            throw new ForbiddenException(ErrorCode.CSRF_INVALID);
+            throw new BusinessException(ErrorCode.CSRF_INVALID);
         }
         redis.delete(sessionKey(sessionId));
     }
@@ -168,7 +165,7 @@ public class AdminAuthService {
         String normalized = normalizeOrigin(origin);
         if (!allowedOrigins.contains(normalized)) {
             log.warn("Blocked admin request from untrusted origin: {}", origin);
-            throw new ForbiddenException(ErrorCode.ORIGIN_NOT_ALLOWED);
+            throw new BusinessException(ErrorCode.ORIGIN_NOT_ALLOWED);
         }
     }
 

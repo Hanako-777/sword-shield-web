@@ -70,7 +70,7 @@ public class UserService {
             return issueAccessToken(repo.save(u));
         } catch (DataIntegrityViolationException exception) {
             if (isUsernameUniqueViolation(exception)) {
-                throw new BusinessException(ErrorCode.USERNAME_EXISTS);
+                throw new BusinessException(ErrorCode.USERNAME_EXISTS, exception);
             }
             throw exception;
         }

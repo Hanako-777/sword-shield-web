@@ -65,7 +65,7 @@ public final class AdminSessionAuthentication implements ReactiveAuthenticationM
 
         // 1. 沿用原始 HTTP 方法调用内部校验接口，只传凭证与来源头，不转发业务请求体。
         return identity.method(HttpMethod.valueOf(credentials.method())).uri("/internal/admin/auth/verify")
-                .accept(MediaType.APPLICATION_JSON, MediaType.APPLICATION_PROBLEM_JSON)
+                .accept(MediaType.APPLICATION_JSON)
                 .cookie(SESSION_COOKIE, credentials.sessionId())
                 .headers(headers -> {
                     headers.addAll(CSRF_HEADER, credentials.csrf());

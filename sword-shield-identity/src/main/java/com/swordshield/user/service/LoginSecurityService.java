@@ -1,6 +1,7 @@
 package com.swordshield.user.service;
 
-import com.swordshield.common.TooManyRequestsException;
+import com.swordshield.common.BusinessException;
+import com.swordshield.common.ErrorCode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -67,29 +68,29 @@ public class LoginSecurityService {
             if (StringUtils.hasText(safeUser)) {
                 String userLockKey = lockUserKey(safeUser);
                 if (isLocked(userLockKey)) {
-                    throw new TooManyRequestsException(lockMessage(getTtlSeconds(userLockKey)));
+                    throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS, lockMessage(getTtlSeconds(userLockKey)));
                 }
             }
             String ipLockKey = lockIpKey(safeIp);
             if (isLocked(ipLockKey)) {
-                throw new TooManyRequestsException(lockMessage(getTtlSeconds(ipLockKey)));
+                throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS, lockMessage(getTtlSeconds(ipLockKey)));
             }
 
             // Rate limit
             if (ipPerMinuteLimit > 0) {
                 long ipCount = incrementWithExpire(rateIpKey(safeIp), Duration.ofMinutes(1));
                 if (ipCount > ipPerMinuteLimit) {
-                    throw new TooManyRequestsException("登录请求过于频繁，请稍后再试");
+                    throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS, "登录请求过于频繁，请稍后再试");
                 }
             }
 
             if (StringUtils.hasText(safeUser) && userPerMinuteLimit > 0) {
                 long userCount = incrementWithExpire(rateUserKey(safeUser), Duration.ofMinutes(1));
                 if (userCount > userPerMinuteLimit) {
-                    throw new TooManyRequestsException("登录请求过于频繁，请稍后再试");
+                    throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS, "登录请求过于频繁，请稍后再试");
                 }
             }
-        } catch (TooManyRequestsException e) {
+        } catch (BusinessException e) {
             throw e;
         } catch (Exception e) {
             // Fail-open: do not block login when Redis is unavailable.

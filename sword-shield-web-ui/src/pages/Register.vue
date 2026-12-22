@@ -11,8 +11,11 @@
             v-model="form.username"
             placeholder="请输入用户名"
             size="large"
-            prefix-icon="User"
-          />
+          >
+            <template #prefix>
+              <Icon name="user" :size="16" />
+            </template>
+          </el-input>
         </el-form-item>
         <el-form-item>
           <el-input
@@ -20,9 +23,12 @@
             type="password"
             placeholder="请输入密码"
             size="large"
-            prefix-icon="Lock"
             show-password
-          />
+          >
+            <template #prefix>
+              <Icon name="lock" :size="16" />
+            </template>
+          </el-input>
         </el-form-item>
         <el-form-item>
           <el-input
@@ -30,9 +36,12 @@
             type="password"
             placeholder="请再次输入密码"
             size="large"
-            prefix-icon="Lock"
             show-password
-          />
+          >
+            <template #prefix>
+              <Icon name="lock" :size="16" />
+            </template>
+          </el-input>
         </el-form-item>
         <el-form-item>
           <el-button
@@ -70,6 +79,7 @@ import { useRouter } from 'vue-router'
 import api, { saveLogin } from '../api'
 import type { components } from '../generated/openapi'
 import { ElMessage } from 'element-plus'
+import Icon from '@/components/ui/Icon.vue'
 
 const router = useRouter()
 const form = reactive({ username: '', password: '', confirmPassword: '' })

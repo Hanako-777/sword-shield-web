@@ -19,8 +19,6 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 import org.springframework.security.web.server.SecurityWebFilterChain;
-import org.springframework.security.web.server.ServerAuthenticationEntryPoint;
-import org.springframework.security.web.server.authorization.ServerAccessDeniedHandler;
 import org.springframework.security.web.server.authentication.AuthenticationWebFilter;
 import org.springframework.security.web.server.context.NoOpServerSecurityContextRepository;
 import org.springframework.security.web.server.savedrequest.NoOpServerRequestCache;
@@ -28,8 +26,6 @@ import org.springframework.security.web.server.util.matcher.NegatedServerWebExch
 import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatchers;
 import org.springframework.util.StringUtils;
 import org.springframework.web.reactive.function.client.WebClient;
-import org.springframework.web.server.ServerWebExchange;
-import reactor.core.publisher.Mono;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -79,16 +75,16 @@ public class SecurityConfig {
         adminAuthentication.setAuthenticationFailureHandler((filterExchange, failure) -> {
             var exchange = filterExchange.getExchange();
             if (failure instanceof AdminSessionAuthentication.SessionForbiddenException forbidden) {
-                return errors.writeProblem(exchange, forbidden.reason().problem());
+                return errors.writeError(exchange, forbidden.reason());
             }
-            return errors.writeProblem(exchange, ErrorCode.ADMIN_SESSION_INVALID.problem());
+            return errors.writeError(exchange, ErrorCode.ADMIN_SESSION_INVALID);
         });
 
         // Identity 按原始请求方法校验 CSRF，网关只使用它确认的身份。
         return apiSecurity(http)
                 .securityMatcher(adminPaths)
-                .exceptionHandling(errorsConfig -> errorsConfig.authenticationEntryPoint(
-                        (exchange, failure) -> errors.writeProblem(exchange, ErrorCode.ADMIN_SESSION_INVALID.problem())))
+                .exceptionHandling(ex -> ex.authenticationEntryPoint(
+                        (exchange, failure) -> errors.writeError(exchange, ErrorCode.ADMIN_SESSION_INVALID)))
                 .addFilterAt(adminAuthentication, SecurityWebFiltersOrder.AUTHENTICATION)
                 .authorizeExchange(exchanges -> exchanges
                         .matchers(identityEndpoints).permitAll()
@@ -115,7 +111,7 @@ public class SecurityConfig {
                     exchanges.anyExchange().authenticated();
                 })
                 .oauth2ResourceServer(oauth2 -> oauth2
-                        .authenticationEntryPoint(jsonAuthEntryPoint())
+                        .authenticationEntryPoint((exchange, ex) -> errors.writeError(exchange, ErrorCode.UNAUTHORIZED))
                         .jwt(Customizer.withDefaults()))
                 .build();
     }
@@ -130,8 +126,8 @@ public class SecurityConfig {
                 .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
                 .requestCache(cache -> cache.requestCache(NoOpServerRequestCache.getInstance()))
                 .exceptionHandling(ex -> ex
-                        .authenticationEntryPoint(jsonAuthEntryPoint())
-                        .accessDeniedHandler(jsonAccessDeniedHandler()));
+                        .authenticationEntryPoint((exchange, failure) -> errors.writeError(exchange, ErrorCode.UNAUTHORIZED))
+                        .accessDeniedHandler((exchange, failure) -> errors.writeError(exchange, ErrorCode.PERMISSION_DENIED)));
     }
 
     /**
@@ -177,20 +173,5 @@ public class SecurityConfig {
             return prop.trim();
         }
         return DEFAULT_SECRET;
-    }
-
-    /**
-     * 创建JSON认证入口点
-     * 当用户未认证时返回JSON格式的错误响应
-     *
-     * @return 认证入口点处理器
-     */
-    private ServerAuthenticationEntryPoint jsonAuthEntryPoint() {
-        return (exchange, ex) -> errors.writeProblem(exchange, ErrorCode.UNAUTHORIZED.problem());
-    }
-
-    /** 访问控制拒绝只表达本次操作无权执行。 */
-    private ServerAccessDeniedHandler jsonAccessDeniedHandler() {
-        return (exchange, ex) -> errors.writeProblem(exchange, ErrorCode.PERMISSION_DENIED.problem());
     }
 }

@@ -2,7 +2,6 @@ package com.swordshield.content.service;
 
 import com.swordshield.common.BusinessException;
 import com.swordshield.common.ErrorCode;
-import com.swordshield.common.ForbiddenException;
 import com.swordshield.content.domain.PosterJob;
 import com.swordshield.content.domain.PosterJobStatus;
 import com.swordshield.content.dto.PosterJobCreateResponse;
@@ -37,7 +36,7 @@ public class PosterJobService {
 
     public PosterJobCreateResponse createJob(String subject, String title, String subtitle) {
         if (!StringUtils.hasText(subject)) {
-            throw new SecurityException("未登录，请先登录");
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
         if (!StringUtils.hasText(title)) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "title 不能为空");
@@ -68,7 +67,7 @@ public class PosterJobService {
 
     public PosterJobStatusResponse getJobStatus(String subject, String jobId) {
         if (!StringUtils.hasText(subject)) {
-            throw new SecurityException("未登录，请先登录");
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
         if (!StringUtils.hasText(jobId)) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "jobId 不能为空");
@@ -76,7 +75,7 @@ public class PosterJobService {
 
         PosterJob job = posterJobRepository.findById(jobId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         if (!subject.trim().equals(job.getSubject())) {
-            throw new ForbiddenException("无权限访问该任务");
+            throw new BusinessException(ErrorCode.PERMISSION_DENIED, "无权限访问该任务");
         }
 
         PosterJobStatusResponse res = new PosterJobStatusResponse();

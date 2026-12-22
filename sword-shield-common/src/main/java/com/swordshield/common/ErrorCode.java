@@ -1,9 +1,13 @@
 package com.swordshield.common;
 
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
 
-/** 枚举名是公开契约，提示文字可以独立修改。 */
+/**
+ * 公开错误码枚举（枚举名是公开契约，提示文字可以独立修改）。
+ *
+ * <p>准入铁律：只用于弹窗提示的失败一律复用通用大类码（BAD_REQUEST / CONFLICT / UNPROCESSABLE_ENTITY），
+ * 仅当调用方需要按 code 写 if 分支或单独监控时才新增专属枚举。
+ */
 public enum ErrorCode {
     BAD_REQUEST(HttpStatus.BAD_REQUEST, "请求参数错误"),
     VALIDATION_FAILED(HttpStatus.BAD_REQUEST, "请检查提交的字段"),
@@ -21,12 +25,12 @@ public enum ErrorCode {
     PERMISSION_DENIED(HttpStatus.FORBIDDEN, "权限不足"),
     NOT_FOUND(HttpStatus.NOT_FOUND, "资源不存在"),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "请求方法不支持"),
-    NOT_ACCEPTABLE(HttpStatus.NOT_ACCEPTABLE, "不支持请求的响应格式"),
     USERNAME_EXISTS(HttpStatus.CONFLICT, "用户名已存在"),
     ALREADY_REGISTERED(HttpStatus.CONFLICT, "您已报名该活动，无需重复报名"),
     CONFLICT(HttpStatus.CONFLICT, "资源状态冲突"),
     PAYLOAD_TOO_LARGE(HttpStatus.PAYLOAD_TOO_LARGE, "请求内容过大"),
     UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "请求内容类型不支持"),
+    UNPROCESSABLE_ENTITY(HttpStatus.UNPROCESSABLE_ENTITY, "当前状态无法执行该操作"),
     TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "请求过于频繁，请稍后重试"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "服务器内部错误"),
     BAD_GATEWAY(HttpStatus.BAD_GATEWAY, "上游服务响应异常"),
@@ -42,25 +46,40 @@ public enum ErrorCode {
         this.message = message;
     }
 
-    /** 将业务错误转换为 Spring 的 HTTP 问题详情。 */
-    public ProblemDetail problem() {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, message);
-        problem.setProperty("code", name());
-        return problem;
+    /**
+     * 将字符串错误码还原为枚举（供 Dubbo RPC 消费方还原业务异常使用）。
+     *
+     * @param code 字符串错误码
+     * @return 匹配的枚举，未识别时回退为 INTERNAL_ERROR
+     */
+    public static ErrorCode fromCode(String code) {
+        if (code == null || code.isBlank()) {
+            return INTERNAL_ERROR;
+        }
+        try {
+            return ErrorCode.valueOf(code);
+        } catch (IllegalArgumentException ignored) {
+            return INTERNAL_ERROR;
+        }
     }
 
-    /** 为框架产生的 HTTP 错误选择通用错误码，保留原状态。 */
-    public static ProblemDetail httpProblem(int status) {
-        ErrorCode code = switch (status) {
+    /**
+     * 将标准 HTTP 状态码映射到对应的通用大类错误码。
+     *
+     * @param status HTTP 状态码
+     * @return 对应的通用大类 ErrorCode
+     */
+    public static ErrorCode fromHttpStatus(int status) {
+        return switch (status) {
             case 400 -> BAD_REQUEST;
             case 401 -> UNAUTHORIZED;
             case 403 -> FORBIDDEN;
             case 404 -> NOT_FOUND;
             case 405 -> METHOD_NOT_ALLOWED;
-            case 406 -> NOT_ACCEPTABLE;
             case 409 -> CONFLICT;
             case 413 -> PAYLOAD_TOO_LARGE;
             case 415 -> UNSUPPORTED_MEDIA_TYPE;
+            case 422 -> UNPROCESSABLE_ENTITY;
             case 429 -> TOO_MANY_REQUESTS;
             case 500 -> INTERNAL_ERROR;
             case 502 -> BAD_GATEWAY;
@@ -68,8 +87,5 @@ public enum ErrorCode {
             case 504 -> GATEWAY_TIMEOUT;
             default -> status >= 500 ? INTERNAL_ERROR : BAD_REQUEST;
         };
-        ProblemDetail problem = code.problem();
-        problem.setStatus(status);
-        return problem;
     }
 }

@@ -1,80 +1,54 @@
-import { ApiError } from './http'
+import { ElMessage } from 'element-plus'
+import { createRouter, createWebHistory } from 'vue-router'
+import adminApi, { adminSession } from './adminApi'
 import { ErrorCode } from './generated/openapi'
+import { ApiError } from './http'
 import type { AdminSession } from './adminApi'
+
 /**
  * 前端路由与鉴权守卫。
  *
+ * - 全站页面采用动态懒加载，避免首屏打包后台或冷门页面代码。
  * - `/admin/**`：管理端路由，使用后台会话鉴权；未登录会跳转到 `/admin/login`（支持 redirect 深链）。
  * - 其它路由：用户端路由，使用 `token` 鉴权；标记为 `meta.public` 的路由允许匿名访问。
  * - 内置 JWT 过期判断：若 token 过期会清理 localStorage 并触发重新登录。
  */
-import { createRouter, createWebHistory } from 'vue-router'
-import { ElMessage } from 'element-plus'
-import adminApi, { adminSession } from './adminApi'
-import Login from './pages/Login.vue'
-import Register from './pages/Register.vue'
-import Home from './pages/Home.vue'
-import Activities from './pages/Activities.vue'
-import ActivityDetail from './pages/ActivityDetail.vue'
-import ActivityLive from './pages/ActivityLive.vue'
-import Articles from './pages/Articles.vue'
-import ArticleDetail from './pages/ArticleDetail.vue'
-import Profile from './pages/Profile.vue'
-import Orders from './pages/Orders.vue'
-import Points from './pages/Points.vue'
-import Statistics from './pages/Statistics.vue'
-import UGCSubmit from './pages/UGCSubmit.vue'
-import UserSubmissions from './pages/UserSubmissions.vue'
-import AdminLogin from './pages/admin/AdminLogin.vue'
-import AdminDashboard from './pages/admin/AdminDashboard.vue'
-import AdminHome from './pages/admin/AdminHome.vue'
-import AdminActivities from './pages/admin/AdminActivities.vue'
-import AdminMedia from './pages/admin/AdminMedia.vue'
-import AdminMaterials from './pages/admin/AdminMaterials.vue'
-import AdminArticles from './pages/admin/AdminArticles.vue'
-import AdminSubmissions from './pages/admin/AdminSubmissions.vue'
-import AdminLogs from './pages/admin/AdminLogs.vue'
-import Exhibitors from './pages/Exhibitors.vue'
-import Achievements from './pages/Achievements.vue'
-import Materials from './pages/Materials.vue'
-import Media from './pages/Media.vue'
-import Payment from './pages/Payment.vue'
-
 const routes = [
-  { path: '/', component: Home },
-  { path: '/login', component: Login, meta: { public: true } },
-  { path: '/register', component: Register, meta: { public: true } },
-  { path: '/activities', component: Activities },
-  { path: '/activity/:id', component: ActivityDetail },
-  { path: '/activity/:id/live', component: ActivityLive },
-  { path: '/articles', component: Articles },
-  { path: '/article/:id', component: ArticleDetail },
-  { path: '/profile', component: Profile },
-  { path: '/orders', component: Orders },
+  { path: '/', component: () => import('./pages/Home.vue') },
+  { path: '/login', component: () => import('./pages/Login.vue'), meta: { public: true } },
+  { path: '/register', component: () => import('./pages/Register.vue'), meta: { public: true } },
+  { path: '/activities', component: () => import('./pages/Activities.vue') },
+  { path: '/activity/:id', component: () => import('./pages/ActivityDetail.vue') },
+  { path: '/activity/:id/live', component: () => import('./pages/ActivityLive.vue') },
+  { path: '/articles', component: () => import('./pages/Articles.vue') },
+  { path: '/article/:id', component: () => import('./pages/ArticleDetail.vue') },
+  { path: '/profile', component: () => import('./pages/Profile.vue') },
+  { path: '/orders', component: () => import('./pages/Orders.vue') },
   { path: '/checkin', redirect: '/points' },
-  { path: '/points', component: Points },
-  { path: '/statistics', component: Statistics },
-  { path: '/exhibitors', component: Exhibitors },
-  { path: '/achievements', component: Achievements },
-  { path: '/materials', component: Materials },
-  { path: '/media', component: Media },
-  { path: '/payment', component: Payment, meta: { public: true } },
-  { path: '/submissions', component: UserSubmissions },
-  { path: '/submit', component: UGCSubmit },
-  { path: '/admin/login', component: AdminLogin },
+  { path: '/points', component: () => import('./pages/Points.vue') },
+  { path: '/statistics', component: () => import('./pages/Statistics.vue') },
+  { path: '/exhibitors', component: () => import('./pages/Exhibitors.vue') },
+  { path: '/achievements', component: () => import('./pages/Achievements.vue') },
+  { path: '/materials', component: () => import('./pages/Materials.vue') },
+  { path: '/media', component: () => import('./pages/Media.vue') },
+  { path: '/payment', component: () => import('./pages/Payment.vue'), meta: { public: true } },
+  { path: '/submissions', component: () => import('./pages/UserSubmissions.vue') },
+  { path: '/submit', component: () => import('./pages/UGCSubmit.vue') },
+  { path: '/admin/login', component: () => import('./pages/admin/AdminLogin.vue') },
   {
     path: '/admin/dashboard',
-    component: AdminDashboard,
+    component: () => import('./pages/admin/AdminDashboard.vue'),
     children: [
-      { path: '', component: AdminHome },
-      { path: 'activities', component: AdminActivities },
-      { path: 'articles', component: AdminArticles },
-      { path: 'submissions', component: AdminSubmissions },
-      { path: 'media', component: AdminMedia },
-      { path: 'materials', component: AdminMaterials },
-      { path: 'logs', component: AdminLogs }
-    ]
-  }
+      { path: '', component: () => import('./pages/admin/AdminHome.vue') },
+      { path: 'activities', component: () => import('./pages/admin/AdminActivities.vue') },
+      { path: 'articles', component: () => import('./pages/admin/AdminArticles.vue') },
+      { path: 'submissions', component: () => import('./pages/admin/AdminSubmissions.vue') },
+      { path: 'media', component: () => import('./pages/admin/AdminMedia.vue') },
+      { path: 'materials', component: () => import('./pages/admin/AdminMaterials.vue') },
+      { path: 'logs', component: () => import('./pages/admin/AdminLogs.vue') },
+    ],
+  },
+  { path: '/:pathMatch(.*)*', name: 'NotFound', component: () => import('./pages/NotFound.vue'), meta: { public: true } },
 ]
 
 const router = createRouter({
@@ -176,5 +150,11 @@ router.beforeEach(async (to) => {
     }
   }
 })
+
+router.onError((error) => {
+  console.error('[Router Error]', error)
+  ElMessage.error('页面资源加载失败，请刷新页面后重试')
+})
+// 懒加载分包在版本更新后可能短暂 404，兜底提示用户刷新而不是点击无反应。
 
 export default router

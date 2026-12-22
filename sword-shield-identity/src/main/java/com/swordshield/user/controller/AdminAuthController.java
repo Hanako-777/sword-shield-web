@@ -1,6 +1,5 @@
 package com.swordshield.user.controller;
 
-import com.swordshield.common.ErrorCode;
 import com.swordshield.user.dto.AdminLoginRequest;
 import com.swordshield.user.service.AdminAuthService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -13,7 +12,6 @@ import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import org.springframework.http.ProblemDetail;
 import java.util.List;
 
 @RestController
@@ -104,11 +102,6 @@ public class AdminAuthController {
     private AdminSessionResponse sessionResponse(AdminAuthService.AdminProfile profile) {
         return new AdminSessionResponse(profile.csrfToken(), new AdminSummary(
                 profile.adminId(), profile.username(), profile.nickname(), profile.roles()));
-    }
-
-    @ExceptionHandler(SecurityException.class)
-    public ProblemDetail missingSession() {
-        return ErrorCode.ADMIN_SESSION_INVALID.problem();
     }
 
     private String resolveClientIp(HttpServletRequest request) {

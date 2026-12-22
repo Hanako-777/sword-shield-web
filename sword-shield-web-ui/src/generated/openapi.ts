@@ -3193,12 +3193,12 @@ export interface components {
          *     PERMISSION_DENIED 403 权限不足
          *     NOT_FOUND 404 资源不存在
          *     METHOD_NOT_ALLOWED 405 请求方法不支持
-         *     NOT_ACCEPTABLE 406 不支持请求的响应格式
          *     USERNAME_EXISTS 409 用户名已存在
          *     ALREADY_REGISTERED 409 已报名该活动
          *     CONFLICT 409 资源状态冲突
          *     PAYLOAD_TOO_LARGE 413 请求内容过大
          *     UNSUPPORTED_MEDIA_TYPE 415 请求内容类型不支持
+         *     UNPROCESSABLE_ENTITY 422 当前状态无法执行该操作
          *     TOO_MANY_REQUESTS 429 请求过于频繁，请稍后重试
          *     INTERNAL_ERROR 500 服务器内部错误
          *     BAD_GATEWAY 502 上游服务响应异常
@@ -3208,20 +3208,13 @@ export interface components {
          * @enum {string}
          */
         ErrorCode: ErrorCode;
-        FieldError: {
-            field: string;
-            code: string;
-            detail: string;
-        };
-        ProblemDetail: {
-            /** @constant */
-            type: "about:blank";
-            title: string;
-            status: number;
-            detail: string;
+        ApiErrorResponse: {
             code: components["schemas"]["ErrorCode"];
-            instance?: string;
-            errors?: components["schemas"]["FieldError"][];
+            message: string;
+            traceId: string;
+            errors?: {
+                [key: string]: string;
+            };
         };
         LoginRequest: {
             username: string;
@@ -3529,7 +3522,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/problem+json": components["schemas"]["ProblemDetail"];
+                "application/json": components["schemas"]["ApiErrorResponse"];
             };
         };
         /** @description INVALID_CREDENTIALS、UNAUTHORIZED、ACCESS_TOKEN_EXPIRED、ACCESS_TOKEN_INVALID、REFRESH_TOKEN_INVALID、REFRESH_TOKEN_REUSED、ADMIN_SESSION_INVALID */
@@ -3540,7 +3533,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/problem+json": components["schemas"]["ProblemDetail"];
+                "application/json": components["schemas"]["ApiErrorResponse"];
             };
         };
         /** @description FORBIDDEN、ACCOUNT_DISABLED、CSRF_INVALID、ORIGIN_NOT_ALLOWED、PERMISSION_DENIED */
@@ -3551,7 +3544,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/problem+json": components["schemas"]["ProblemDetail"];
+                "application/json": components["schemas"]["ApiErrorResponse"];
             };
         };
         /** @description USERNAME_EXISTS、ALREADY_REGISTERED、CONFLICT */
@@ -3562,7 +3555,18 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/problem+json": components["schemas"]["ProblemDetail"];
+                "application/json": components["schemas"]["ApiErrorResponse"];
+            };
+        };
+        /** @description UNPROCESSABLE_ENTITY */
+        Http422: {
+            headers: {
+                /** @description 与请求日志关联的追踪 ID */
+                "X-Trace-Id"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ApiErrorResponse"];
             };
         };
         /** @description TOO_MANY_REQUESTS */
@@ -3573,7 +3577,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/problem+json": components["schemas"]["ProblemDetail"];
+                "application/json": components["schemas"]["ApiErrorResponse"];
             };
         };
         /** @description INTERNAL_ERROR */
@@ -3584,7 +3588,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/problem+json": components["schemas"]["ProblemDetail"];
+                "application/json": components["schemas"]["ApiErrorResponse"];
             };
         };
         /** @description AUTH_SERVICE_UNAVAILABLE、SERVICE_UNAVAILABLE */
@@ -3595,7 +3599,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/problem+json": components["schemas"]["ProblemDetail"];
+                "application/json": components["schemas"]["ApiErrorResponse"];
             };
         };
         /** @description 使用实际 HTTP 错误状态，code 标识业务原因 */
@@ -3605,7 +3609,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/problem+json": components["schemas"]["ProblemDetail"];
+                "application/json": components["schemas"]["ApiErrorResponse"];
             };
         };
     };
@@ -3632,12 +3636,12 @@ export enum ErrorCode {
     PERMISSION_DENIED = "PERMISSION_DENIED",
     NOT_FOUND = "NOT_FOUND",
     METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED",
-    NOT_ACCEPTABLE = "NOT_ACCEPTABLE",
     USERNAME_EXISTS = "USERNAME_EXISTS",
     ALREADY_REGISTERED = "ALREADY_REGISTERED",
     CONFLICT = "CONFLICT",
     PAYLOAD_TOO_LARGE = "PAYLOAD_TOO_LARGE",
     UNSUPPORTED_MEDIA_TYPE = "UNSUPPORTED_MEDIA_TYPE",
+    UNPROCESSABLE_ENTITY = "UNPROCESSABLE_ENTITY",
     TOO_MANY_REQUESTS = "TOO_MANY_REQUESTS",
     INTERNAL_ERROR = "INTERNAL_ERROR",
     BAD_GATEWAY = "BAD_GATEWAY",

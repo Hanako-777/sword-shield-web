@@ -2135,12 +2135,12 @@ components:
       - PERMISSION_DENIED
       - NOT_FOUND
       - METHOD_NOT_ALLOWED
-      - NOT_ACCEPTABLE
       - USERNAME_EXISTS
       - ALREADY_REGISTERED
       - CONFLICT
       - PAYLOAD_TOO_LARGE
       - UNSUPPORTED_MEDIA_TYPE
+      - UNPROCESSABLE_ENTITY
       - TOO_MANY_REQUESTS
       - INTERNAL_ERROR
       - BAD_GATEWAY
@@ -2179,8 +2179,6 @@ components:
 
         METHOD_NOT_ALLOWED 405 请求方法不支持
 
-        NOT_ACCEPTABLE 406 不支持请求的响应格式
-
         USERNAME_EXISTS 409 用户名已存在
 
         ALREADY_REGISTERED 409 已报名该活动
@@ -2190,6 +2188,8 @@ components:
         PAYLOAD_TOO_LARGE 413 请求内容过大
 
         UNSUPPORTED_MEDIA_TYPE 415 请求内容类型不支持
+
+        UNPROCESSABLE_ENTITY 422 当前状态无法执行该操作
 
         TOO_MANY_REQUESTS 429 请求过于频繁，请稍后重试
 
@@ -2202,45 +2202,23 @@ components:
         SERVICE_UNAVAILABLE 503 服务暂不可用
 
         GATEWAY_TIMEOUT 504 上游服务响应超时'
-    FieldError:
+    ApiErrorResponse:
       type: object
       required:
-      - field
       - code
-      - detail
+      - message
+      - traceId
       properties:
-        field:
-          type: string
-        code:
-          type: string
-        detail:
-          type: string
-    ProblemDetail:
-      type: object
-      required:
-      - type
-      - title
-      - status
-      - detail
-      - code
-      properties:
-        type:
-          type: string
-          const: about:blank
-        title:
-          type: string
-        status:
-          type: integer
-        detail:
-          type: string
         code:
           $ref: '#/components/schemas/ErrorCode'
-        instance:
+        message:
+          type: string
+        traceId:
           type: string
         errors:
-          type: array
-          items:
-            $ref: '#/components/schemas/FieldError'
+          type: object
+          additionalProperties:
+            type: string
     LoginRequest:
       type: object
       required:
@@ -2868,9 +2846,9 @@ components:
           schema:
             type: string
       content:
-        application/problem+json:
+        application/json:
           schema:
-            $ref: '#/components/schemas/ProblemDetail'
+            $ref: '#/components/schemas/ApiErrorResponse'
     Http401:
       description: INVALID_CREDENTIALS、UNAUTHORIZED、ACCESS_TOKEN_EXPIRED、ACCESS_TOKEN_INVALID、REFRESH_TOKEN_INVALID、REFRESH_TOKEN_REUSED、ADMIN_SESSION_INVALID
       headers:
@@ -2879,9 +2857,9 @@ components:
           schema:
             type: string
       content:
-        application/problem+json:
+        application/json:
           schema:
-            $ref: '#/components/schemas/ProblemDetail'
+            $ref: '#/components/schemas/ApiErrorResponse'
     Http403:
       description: FORBIDDEN、ACCOUNT_DISABLED、CSRF_INVALID、ORIGIN_NOT_ALLOWED、PERMISSION_DENIED
       headers:
@@ -2890,9 +2868,9 @@ components:
           schema:
             type: string
       content:
-        application/problem+json:
+        application/json:
           schema:
-            $ref: '#/components/schemas/ProblemDetail'
+            $ref: '#/components/schemas/ApiErrorResponse'
     Http409:
       description: USERNAME_EXISTS、ALREADY_REGISTERED、CONFLICT
       headers:
@@ -2901,9 +2879,20 @@ components:
           schema:
             type: string
       content:
-        application/problem+json:
+        application/json:
           schema:
-            $ref: '#/components/schemas/ProblemDetail'
+            $ref: '#/components/schemas/ApiErrorResponse'
+    Http422:
+      description: UNPROCESSABLE_ENTITY
+      headers:
+        X-Trace-Id:
+          description: 与请求日志关联的追踪 ID
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
     Http429:
       description: TOO_MANY_REQUESTS
       headers:
@@ -2912,9 +2901,9 @@ components:
           schema:
             type: string
       content:
-        application/problem+json:
+        application/json:
           schema:
-            $ref: '#/components/schemas/ProblemDetail'
+            $ref: '#/components/schemas/ApiErrorResponse'
     Http500:
       description: INTERNAL_ERROR
       headers:
@@ -2923,9 +2912,9 @@ components:
           schema:
             type: string
       content:
-        application/problem+json:
+        application/json:
           schema:
-            $ref: '#/components/schemas/ProblemDetail'
+            $ref: '#/components/schemas/ApiErrorResponse'
     Http503:
       description: AUTH_SERVICE_UNAVAILABLE、SERVICE_UNAVAILABLE
       headers:
@@ -2934,9 +2923,9 @@ components:
           schema:
             type: string
       content:
-        application/problem+json:
+        application/json:
           schema:
-            $ref: '#/components/schemas/ProblemDetail'
+            $ref: '#/components/schemas/ApiErrorResponse'
     Failure:
       description: 使用实际 HTTP 错误状态，code 标识业务原因
       headers:
@@ -2944,6 +2933,6 @@ components:
           schema:
             type: string
       content:
-        application/problem+json:
+        application/json:
           schema:
-            $ref: '#/components/schemas/ProblemDetail'
+            $ref: '#/components/schemas/ApiErrorResponse'

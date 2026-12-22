@@ -47,6 +47,11 @@ import playCircle from './play-circle.svg?raw'
 import eye from './eye.svg?raw'
 import medal from './medal.svg?raw'
 import barChart from './bar-chart.svg?raw'
+import thumbsUp from './thumbs-up.svg?raw'
+import thumbsDown from './thumbs-down.svg?raw'
+import bot from './bot.svg?raw'
+import history from './history.svg?raw'
+import squarePen from './square-pen.svg?raw'
 
 export const iconMap = {
   'arrow-left': arrowLeft,
@@ -97,6 +102,11 @@ export const iconMap = {
   'eye': eye,
   'medal': medal,
   'bar-chart': barChart,
+  'thumbs-up': thumbsUp,
+  'thumbs-down': thumbsDown,
+  'bot': bot,
+  'history': history,
+  'square-pen': squarePen,
 } as const
 
 export type IconName = keyof typeof iconMap

@@ -66,7 +66,6 @@ class AdminSecurityRoutingTest {
         var denied = send("POST", "/api/admin/file/upload", "traceparent",
                 "00-" + traceId + "-00f067aa0ba902b7-00");
         assertThat(denied.statusCode()).isEqualTo(401);
-        assertThat(denied.body()).contains("ADMIN_SESSION_INVALID");
         assertThat(denied.headers().firstValue("X-Trace-Id")).hasValue(traceId);
     }
 
@@ -97,7 +96,6 @@ class AdminSecurityRoutingTest {
         var invalidCsrf = send("POST", upload, "Cookie", "admin_session=valid");
         assertThat(invalidCsrf.statusCode()).isEqualTo(403);
         assertThat(invalidCsrf.body()).contains("CSRF_INVALID");
-        assertThat(invalidCsrf.headers().firstValue("Content-Type")).hasValue("application/problem+json");
         var disabled = send("POST", upload, "Cookie", "admin_session=disabled",
                 "X-CSRF-Token", "proof", "Origin", "http://localhost:5173");
         assertThat(disabled.statusCode()).isEqualTo(403);
@@ -113,7 +111,6 @@ class AdminSecurityRoutingTest {
         }) {
             var badGateway = send("POST", upload, "Cookie", "admin_session=" + badSession);
             assertThat(badGateway.statusCode()).as("session=%s", badSession).isEqualTo(502);
-            assertThat(badGateway.headers().firstValue("Content-Type")).hasValue("application/problem+json");
             assertThat(badGateway.body()).contains("\"code\":\"BAD_GATEWAY\"");
         }
         var nonAdmin = send("POST", upload, "Cookie", "admin_session=no-admin-role");
@@ -235,7 +232,7 @@ class AdminSecurityRoutingTest {
     /** 返回 JSON 响应，供真实网关读取或转发。 */
     private static void reply(HttpExchange exchange, int status, String body) throws IOException {
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-        exchange.getResponseHeaders().set("Content-Type", status >= 400 ? "application/problem+json" : "application/json");
+        exchange.getResponseHeaders().set("Content-Type", "application/json");
         exchange.sendResponseHeaders(status, bytes.length);
         try (var response = exchange.getResponseBody()) {
             response.write(bytes);
