@@ -11,7 +11,10 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
-import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.csrf.CsrfException;
+import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 import org.springframework.session.web.http.CookieHttpSessionIdResolver;
 import org.springframework.session.web.http.CookieSerializer;
 import org.springframework.web.servlet.HandlerExceptionResolver;
@@ -22,11 +25,6 @@ public class AdminSecurityConfiguration {
     @Bean
     HttpSessionSecurityContextRepository adminSecurityContextRepository() {
         return new HttpSessionSecurityContextRepository();
-    }
-
-    @Bean
-    HttpSessionCsrfTokenRepository adminCsrfTokenRepository() {
-        return new HttpSessionCsrfTokenRepository();
     }
 
     /** 使用 Boot 自动配置的 Cookie 属性，并支持会话已过期时显式清除 Cookie。 */
@@ -57,14 +55,21 @@ public class AdminSecurityConfiguration {
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
-                // 阶段 2 由现有请求校验逻辑检查 CSRF，阶段 3 由 CsrfFilter 接管。
-                .csrf(AbstractHttpConfigurer::disable)
+                // 登录已由网关严格校验来源；无认证身份的请求交给会话鉴权或幂等退出处理。
+                .csrf(csrf -> csrf.ignoringRequestMatchers(
+                        AntPathRequestMatcher.antMatcher(HttpMethod.POST, "/api/admin/auth/login"),
+                        request -> SecurityContextHolder.getContext().getAuthentication() == null))
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers("/api/admin/auth/login", "/api/admin/auth/logout").permitAll()
                         .anyRequest().authenticated())
-                .exceptionHandling(errors -> errors.authenticationEntryPoint((request, response, failure) ->
-                        exceptions.resolveException(request, response, null,
-                                new BusinessException(ErrorCode.ADMIN_SESSION_INVALID))))
+                .exceptionHandling(errors -> errors
+                        .authenticationEntryPoint((request, response, failure) ->
+                                exceptions.resolveException(request, response, null,
+                                        new BusinessException(ErrorCode.ADMIN_SESSION_INVALID)))
+                        .accessDeniedHandler((request, response, failure) ->
+                                exceptions.resolveException(request, response, null,
+                                        new BusinessException(ErrorCode.FORBIDDEN, failure instanceof CsrfException
+                                                ? "请求校验失败，请刷新页面后重试" : ErrorCode.FORBIDDEN.message))))
                 .build();
     }
 }

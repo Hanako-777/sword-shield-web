@@ -80,7 +80,7 @@ class AdminSessionHttpTest {
             assertEquals("ADMIN_SESSION_INVALID", json(anonymous).get("code").asText());
             assertTrue(anonymous.headers().firstValue("Set-Cookie").isEmpty());
 
-            // 2. 登录，核对 Cookie、会话有效期和刷新后恢复同一个 CSRF Token。
+            // 2. 登录，核对 Cookie、会话有效期和刷新后获得同一会话的可用掩码 Token。
             String credentials = objectMapper.writeValueAsString(java.util.Map.of("username", username, "password", "Secret123"));
             var login = send("POST", "/api/admin/auth/login", credentials, null, null);
             assertEquals(200, login.statusCode(), login.body());
@@ -98,14 +98,15 @@ class AdminSessionHttpTest {
             var me = send("GET", "/api/admin/auth/me", null, firstCookie, null);
             assertEquals(200, me.statusCode(), me.body());
             assertEquals(admin.getId().toString(), json(me).get("admin").get("adminId").asText());
-            assertEquals(csrf, json(me).get("csrfToken").asText());
+            String restoredCsrf = json(me).get("csrfToken").asText();
             assertTrue(redis.getExpire(firstKey, TimeUnit.SECONDS) > 28_700);
 
-            // 3. 当前阶段仍要求写请求提交正确 CSRF Token。
+            // 3. 框架拒绝错误 Token，同一会话先后获得的掩码 Token 均有效。
             redis.expire(firstKey, Duration.ofMinutes(1));
-            assertEquals(403, send("PUT", "/internal/admin/auth/verify", null, firstCookie, "wrong").statusCode());
+            assertEquals(403, send("POST", "/internal/admin/auth/verify", null, firstCookie, "wrong").statusCode());
             assertTrue(redis.getExpire(firstKey, TimeUnit.SECONDS) > 28_700);
-            assertEquals(200, send("PUT", "/internal/admin/auth/verify", null, firstCookie, csrf).statusCode());
+            assertEquals(200, send("POST", "/internal/admin/auth/verify", null, firstCookie, csrf).statusCode());
+            assertEquals(200, send("POST", "/internal/admin/auth/verify", null, firstCookie, restoredCsrf).statusCode());
 
             // 4. 重新登录销毁浏览器旧会话，账号禁用后也销毁当前有效会话。
             var loginAgain = send("POST", "/api/admin/auth/login", credentials, firstCookie, null);

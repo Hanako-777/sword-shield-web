@@ -69,7 +69,12 @@ public class GatewayErrorWebExceptionHandler implements WebExceptionHandler {
      * @return 异步写出完成信号
      */
     Mono<Void> writeError(ServerWebExchange exchange, ErrorCode error) {
-        return writeError(exchange, error.status.value(), error, error.message, null);
+        return writeError(exchange, error, error.message);
+    }
+
+    /** 内部认证已返回安全业务提示时，保留具体拒绝原因。 */
+    Mono<Void> writeError(ServerWebExchange exchange, ErrorCode error, String message) {
+        return writeError(exchange, error.status.value(), error, message, null);
     }
 
     private Mono<Void> writeError(ServerWebExchange exchange, int status, ErrorCode error, String message, Throwable ex) {

@@ -17,6 +17,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
+import org.springframework.security.web.server.csrf.CsrfWebFilter;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebExchange;
@@ -47,9 +48,13 @@ public final class AdminSessionAuthentication implements ReactiveAuthenticationM
         if (cookie == null || cookie.getValue().isBlank()) {
             return Mono.empty();
         }
-        var credentials = new SessionCredentials(cookie.getValue(), request.getMethod().name(),
-                request.getHeaders().getOrEmpty(CSRF_HEADER));
-        return Mono.just(new PreAuthenticatedAuthenticationToken(SESSION_COOKIE, credentials));
+        // 安全方法通过 GET 校验身份，写请求通过 POST 同时校验 CSRF。
+        return CsrfWebFilter.DEFAULT_CSRF_MATCHER.matches(exchange).map(match -> {
+            HttpMethod method = match.isMatch() ? HttpMethod.POST : HttpMethod.GET;
+            var credentials = new SessionCredentials(cookie.getValue(), method,
+                    request.getHeaders().getOrEmpty(CSRF_HEADER));
+            return new PreAuthenticatedAuthenticationToken(SESSION_COOKIE, credentials);
+        });
     }
 
     /**
@@ -62,8 +67,8 @@ public final class AdminSessionAuthentication implements ReactiveAuthenticationM
     public Mono<Authentication> authenticate(Authentication authentication) {
         var credentials = (SessionCredentials) authentication.getCredentials();
 
-        // 1. 沿用原始 HTTP 方法调用内部校验接口，只传会话凭证与 CSRF 头，不转发业务请求体。
-        return identity.method(HttpMethod.valueOf(credentials.method())).uri("/internal/admin/auth/verify")
+        // 1. 按安全方法分类调用内部校验接口，只传会话凭证与 CSRF 头，不转发业务请求体。
+        return identity.method(credentials.method()).uri("/internal/admin/auth/verify")
                 .accept(MediaType.APPLICATION_JSON)
                 .cookie(SESSION_COOKIE, credentials.sessionId())
                 .headers(headers -> headers.addAll(CSRF_HEADER, credentials.csrf()))
@@ -74,12 +79,13 @@ public final class AdminSessionAuthentication implements ReactiveAuthenticationM
                     }
                     if (status == 403) {
                         return response.bodyToMono(Rejection.class)
-                                .filter(problem -> problem.code() != null && problem.code().status == HttpStatus.FORBIDDEN)
+                                .filter(problem -> problem.code() != null && problem.code().status == HttpStatus.FORBIDDEN
+                                        && problem.message() != null && !problem.message().isBlank())
                                 .switchIfEmpty(Mono.defer(() -> {
                                     log.warn("Identity 内部认证 403 响应不符合契约: method={}", credentials.method());
                                     return Mono.error(new ResponseStatusException(HttpStatus.BAD_GATEWAY));
                                 }))
-                                .flatMap(problem -> Mono.error(new SessionForbiddenException(problem.code())));
+                                .flatMap(problem -> Mono.error(new SessionForbiddenException(problem.code(), problem.message())));
                     }
                     if (status == 500 || status == 503) {
                         // 保留上游内部错误和服务不可用的区别，对外提示由网关按状态生成。
@@ -97,7 +103,7 @@ public final class AdminSessionAuthentication implements ReactiveAuthenticationM
                                 log.warn("Identity 内部认证返回空正文: method={}", credentials.method());
                                 return Mono.error(new ResponseStatusException(HttpStatus.BAD_GATEWAY));
                             }))
-                            .map(admin -> verifiedIdentity(admin, credentials.method()));
+                            .map(admin -> verifiedIdentity(admin, credentials.method().name()));
                 })
                 .timeout(Duration.ofSeconds(3))
                 .onErrorMap(error -> error instanceof DecodingException || error instanceof UnsupportedMediaTypeException,
@@ -124,7 +130,7 @@ public final class AdminSessionAuthentication implements ReactiveAuthenticationM
 
         // 2. 确认当前账号仍具备 ADMIN 角色。
         if (!admin.roles().contains("ADMIN")) {
-            throw new SessionForbiddenException(ErrorCode.FORBIDDEN);
+            throw new SessionForbiddenException(ErrorCode.FORBIDDEN, ErrorCode.FORBIDDEN.message);
         }
 
         // 转发业务请求时只需要身份和角色，认证结果里不再保留 Cookie 或 CSRF 证明。
@@ -159,15 +165,15 @@ public final class AdminSessionAuthentication implements ReactiveAuthenticationM
     public record Identity(String adminId, List<String> roles) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    private record Rejection(ErrorCode code) {}
+    private record Rejection(ErrorCode code, String message) {}
 
-    private record SessionCredentials(String sessionId, String method, List<String> csrf) {}
+    private record SessionCredentials(String sessionId, HttpMethod method, List<String> csrf) {}
 
     static final class SessionForbiddenException extends AuthenticationException {
         private final ErrorCode reason;
 
-        SessionForbiddenException(ErrorCode reason) {
-            super("后台会话校验被拒绝");
+        SessionForbiddenException(ErrorCode reason, String message) {
+            super(message);
             this.reason = reason;
         }
 

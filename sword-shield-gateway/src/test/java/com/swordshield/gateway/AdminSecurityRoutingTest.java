@@ -142,7 +142,7 @@ class AdminSecurityRoutingTest {
         assertThat(send("POST", upload, "Cookie", "admin_session=stale", "Origin", "http://localhost:5173").statusCode()).isEqualTo(401);
         var invalidCsrf = send("POST", upload, "Cookie", "admin_session=valid", "Origin", "http://localhost:5173");
         assertThat(invalidCsrf.statusCode()).isEqualTo(403);
-        assertThat(invalidCsrf.body()).contains("CSRF_INVALID");
+        assertThat(invalidCsrf.body()).contains("FORBIDDEN", "请求校验失败，请刷新页面后重试");
         var disabled = send("POST", upload, "Cookie", "admin_session=disabled",
                 "X-CSRF-Token", "proof", "Origin", "http://localhost:5173");
         assertThat(disabled.statusCode()).isEqualTo(403);
@@ -234,7 +234,7 @@ class AdminSecurityRoutingTest {
     /** 按内部契约返回管理员身份或认证错误。 */
     private static void validateSession(HttpExchange exchange) throws IOException {
         var headers = exchange.getRequestHeaders();
-        if (!exchange.getRequestMethod().equals("POST") || headers.containsKey("X-Original-Method")) {
+        if (!java.util.Set.of("GET", "POST").contains(exchange.getRequestMethod())) {
             reply(exchange, 400, "{\"code\":\"BAD_REQUEST\"}");
         } else if ("admin_session=offline".equals(headers.getFirst("Cookie"))) {
             reply(exchange, 503, "{\"code\":\"SERVICE_UNAVAILABLE\"}");
@@ -264,11 +264,11 @@ class AdminSecurityRoutingTest {
         } else if ("admin_session=bad-forbidden".equals(headers.getFirst("Cookie"))) {
             reply(exchange, 403, "{\"code\":\"BAD_REQUEST\"}");
         } else if ("admin_session=disabled".equals(headers.getFirst("Cookie"))) {
-            reply(exchange, 403, "{\"code\":\"ACCOUNT_DISABLED\"}");
+            reply(exchange, 403, "{\"code\":\"ACCOUNT_DISABLED\",\"message\":\"账号已被禁用\"}");
         } else if (!"admin_session=valid".equals(headers.getFirst("Cookie"))) {
             reply(exchange, 401, "{\"code\":\"ADMIN_SESSION_INVALID\"}");
-        } else if (!"proof".equals(headers.getFirst("X-CSRF-Token"))) {
-            reply(exchange, 403, "{\"code\":\"CSRF_INVALID\"}");
+        } else if ("POST".equals(exchange.getRequestMethod()) && !"proof".equals(headers.getFirst("X-CSRF-Token"))) {
+            reply(exchange, 403, "{\"code\":\"FORBIDDEN\",\"message\":\"请求校验失败，请刷新页面后重试\"}");
         } else {
             reply(exchange, 200, "{\"adminId\":\"42\",\"roles\":[\"ADMIN\"]}");
         }

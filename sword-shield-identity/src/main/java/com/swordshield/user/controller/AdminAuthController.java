@@ -1,7 +1,6 @@
 package com.swordshield.user.controller;
 
 import com.swordshield.common.BusinessException;
-import com.swordshield.common.ErrorCode;
 import com.swordshield.user.domain.AdminUser;
 import com.swordshield.user.dto.AdminLoginRequest;
 import com.swordshield.user.service.AdminAuthService;
@@ -20,14 +19,10 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
-import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfToken;
-import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.session.web.http.CookieHttpSessionIdResolver;
 import org.springframework.web.bind.annotation.*;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.List;
 import java.util.Locale;
 
@@ -38,18 +33,15 @@ public class AdminAuthController {
 
     private final AdminAuthService authService;
     private final HttpSessionSecurityContextRepository securityContextRepository;
-    private final HttpSessionCsrfTokenRepository csrfTokenRepository;
     private final SecurityContextLogoutHandler logoutHandler;
     private final CookieHttpSessionIdResolver sessionIdResolver;
 
     public AdminAuthController(AdminAuthService authService,
             HttpSessionSecurityContextRepository securityContextRepository,
-            HttpSessionCsrfTokenRepository csrfTokenRepository,
             SecurityContextLogoutHandler logoutHandler,
             CookieHttpSessionIdResolver sessionIdResolver) {
         this.authService = authService;
         this.securityContextRepository = securityContextRepository;
-        this.csrfTokenRepository = csrfTokenRepository;
         this.logoutHandler = logoutHandler;
         this.sessionIdResolver = sessionIdResolver;
     }
@@ -57,7 +49,7 @@ public class AdminAuthController {
     @PostMapping("/api/admin/auth/login")
     @Operation(summary = "管理员登录", description = "验证账号密码，创建新的管理员会话")
     public ResponseEntity<AdminSessionResponse> login(@Valid @RequestBody AdminLoginRequest body,
-            HttpServletRequest request, HttpServletResponse response) {
+            HttpServletRequest request, HttpServletResponse response, CsrfToken csrfToken) {
         // 1. 凭证验证通过后才创建会话。
         AdminUser admin = authService.authenticate(body.getUsername().toLowerCase(Locale.ROOT),
                 body.getPassword(), request.getRemoteAddr());
@@ -78,30 +70,24 @@ public class AdminAuthController {
         SecurityContextHolder.setContext(context);
         securityContextRepository.saveContext(context, request, response);
 
-        // 4. 返回会话摘要和与新会话绑定的 CSRF Token。
-        CsrfToken csrf = csrfTokenRepository.generateToken(request);
-        csrfTokenRepository.saveToken(csrf, request, response);
-        return sessionResponse(admin, csrf);
+        // 4. 在新会话建立后读取框架延迟生成的掩码 CSRF Token。
+        return sessionResponse(admin, csrfToken);
     }
 
     @GetMapping("/api/admin/auth/me")
     @Operation(summary = "获取当前管理员信息", description = "恢复已有会话并返回当前账号信息")
     public ResponseEntity<AdminSessionResponse> me(@AuthenticationPrincipal Long adminId,
-            HttpServletRequest request, HttpServletResponse response) {
+            HttpServletRequest request, HttpServletResponse response, CsrfToken csrfToken) {
         AdminUser admin = requireCurrentAdmin(adminId, request, response);
-        CsrfToken csrf = csrfTokenRepository.loadDeferredToken(request, response).get();
-        return sessionResponse(admin, csrf);
+        return sessionResponse(admin, csrfToken);
     }
 
     @PostMapping("/api/admin/auth/logout")
     @Operation(summary = "管理员退出登录", description = "销毁当前会话并清除浏览器 Cookie")
     public ResponseEntity<Void> logout(HttpServletRequest request, HttpServletResponse response,
             Authentication authentication) {
-        // 1. 有效会话退出需要 CSRF，框架负责销毁会话及清理 Cookie。
+        // 1. CsrfFilter 已完成有效会话的 Token 校验，框架销毁会话及清理 Cookie。
         if (request.getSession(false) != null) {
-            if (authentication != null) {
-                requireCsrf(request);
-            }
             logoutHandler.logout(request, response, authentication);
         } else {
             // 已过期的会话没有可销毁的 Session，仍需按同一 Cookie 配置清除浏览器凭证。
@@ -110,17 +96,11 @@ public class AdminAuthController {
         return ResponseEntity.noContent().build();
     }
 
-    /** 网关使用原业务请求的方法调用本接口，取得实时有效的管理员身份。 */
-    @RequestMapping(path = "/internal/admin/auth/verify", method = {RequestMethod.GET, RequestMethod.POST,
-            RequestMethod.PUT, RequestMethod.PATCH, RequestMethod.DELETE})
+    /** 网关使用 GET 校验身份，使用 POST 同时校验 CSRF Token。 */
+    @RequestMapping(path = "/internal/admin/auth/verify", method = {RequestMethod.GET, RequestMethod.POST})
     public AdminIdentityResponse validateInternal(@AuthenticationPrincipal Long adminId,
             HttpServletRequest request, HttpServletResponse response) {
-        // 1. 写请求验证会话绑定的 CSRF Token。
-        if (CsrfFilter.DEFAULT_CSRF_MATCHER.matches(request)) {
-            requireCsrf(request);
-        }
-
-        // 2. 查询管理员当前状态，返回网关转发所需的 ID 和角色。
+        // 查询管理员当前状态，返回网关转发所需的 ID 和角色。
         AdminUser admin = requireCurrentAdmin(adminId, request, response);
         return new AdminIdentityResponse(admin.getId().toString(), ADMIN_ROLES);
     }
@@ -132,16 +112,6 @@ public class AdminAuthController {
         } catch (BusinessException exception) {
             logoutHandler.logout(request, response, SecurityContextHolder.getContext().getAuthentication());
             throw exception;
-        }
-    }
-
-    /** 阶段 2 读取框架仓库中的 CSRF Token，阶段 3 由 CsrfFilter 接管校验。 */
-    private void requireCsrf(HttpServletRequest request) {
-        CsrfToken token = csrfTokenRepository.loadToken(request);
-        String submitted = token == null ? null : request.getHeader(token.getHeaderName());
-        if (submitted == null || !MessageDigest.isEqual(token.getToken().getBytes(StandardCharsets.UTF_8),
-                submitted.getBytes(StandardCharsets.UTF_8))) {
-            throw new BusinessException(ErrorCode.CSRF_INVALID);
         }
     }
 

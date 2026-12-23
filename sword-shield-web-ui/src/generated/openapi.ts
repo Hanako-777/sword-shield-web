@@ -282,7 +282,7 @@ export interface paths {
         put?: never;
         /**
          * 管理员登录
-         * @description 登录成功创建新的管理员会话；如当前浏览器已有管理员会话则销毁该会话。会话空闲八小时过期。
+         * @description 登录成功创建新的管理员会话；如当前浏览器已有管理员会话则销毁该会话。会话空闲八小时过期，返回框架掩码后的 CSRF Token。
          */
         post: {
             parameters: {
@@ -334,7 +334,7 @@ export interface paths {
         };
         /**
          * 恢复管理员身份和 CSRF Token
-         * @description 使用已有会话，读取成功时更新空闲期限，管理员账号状态实时查询。
+         * @description 使用已有会话，读取成功时更新空闲期限，管理员账号状态实时查询，返回可直接用于写请求的掩码 CSRF Token。
          */
         get: {
             parameters: {
@@ -3222,7 +3222,7 @@ export interface components {
          *     ADMIN_SESSION_INVALID 401 管理员会话已失效
          *     FORBIDDEN 403 拒绝访问
          *     ACCOUNT_DISABLED 403 账号已被禁用
-         *     CSRF_INVALID 403 CSRF校验失败
+         *
          *     NOT_FOUND 404 资源不存在
          *     METHOD_NOT_ALLOWED 405 请求方法不支持
          *     ALREADY_REGISTERED 409 已报名该活动
@@ -3572,7 +3572,7 @@ export interface components {
                 "application/json": components["schemas"]["ApiErrorResponse"];
             };
         };
-        /** @description FORBIDDEN、ACCOUNT_DISABLED、CSRF_INVALID */
+        /** @description FORBIDDEN、ACCOUNT_DISABLED */
         Http403: {
             headers: {
                 /** @description 与请求日志关联的追踪 ID */
@@ -3666,7 +3666,6 @@ export enum ErrorCode {
     ADMIN_SESSION_INVALID = "ADMIN_SESSION_INVALID",
     FORBIDDEN = "FORBIDDEN",
     ACCOUNT_DISABLED = "ACCOUNT_DISABLED",
-    CSRF_INVALID = "CSRF_INVALID",
     NOT_FOUND = "NOT_FOUND",
     METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED",
     ALREADY_REGISTERED = "ALREADY_REGISTERED",

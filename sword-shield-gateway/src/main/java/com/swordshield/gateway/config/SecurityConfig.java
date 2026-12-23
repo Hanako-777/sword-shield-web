@@ -75,12 +75,12 @@ public class SecurityConfig {
         adminAuthentication.setAuthenticationFailureHandler((filterExchange, failure) -> {
             var exchange = filterExchange.getExchange();
             if (failure instanceof AdminSessionAuthentication.SessionForbiddenException forbidden) {
-                return errors.writeError(exchange, forbidden.reason());
+                return errors.writeError(exchange, forbidden.reason(), forbidden.getMessage());
             }
             return errors.writeError(exchange, ErrorCode.ADMIN_SESSION_INVALID);
         });
 
-        // Identity 按原始请求方法校验 CSRF，网关只使用它确认的身份。
+        // Identity 按内部 GET/POST 请求方法校验 CSRF，网关只使用它确认的身份。
         return apiSecurity(http, props)
                 .securityMatcher(adminPaths)
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(

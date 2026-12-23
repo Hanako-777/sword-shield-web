@@ -1,12 +1,12 @@
 openapi: 3.1.0
 info:
   title: 仅供 Gateway 使用
-  description: 读取有效管理员会话时由 Spring Session 更新空闲期限，管理员状态实时查询。Identity 未单独处理的数据库或 Redis 异常返回 500。503 表示服务明确不可用；负载均衡找不到实例时也会在网关产生 503，此时请求未到达 Identity。
+  description: 网关按框架的安全方法规则使用 GET 或 POST 校验，实际业务方法保持原样。读取有效管理员会话时由 Spring Session 更新空闲期限，管理员状态实时查询。Identity 未单独处理的数据库或 Redis 异常返回 500。503 表示服务明确不可用；负载均衡找不到实例时也会在网关产生 503，此时请求未到达 Identity。
   version: 1.0.0
 paths:
   /internal/admin/auth/verify:
     get:
-      summary: 按业务请求方法验证管理员凭证，不转发业务正文
+      summary: 校验管理员身份，不转发业务正文
       security:
       - adminSession: []
       responses:
@@ -25,67 +25,7 @@ paths:
         '503':
           $ref: ./openapi.yaml#/components/responses/Http503
     post:
-      summary: 按业务请求方法验证管理员凭证，不转发业务正文
-      security:
-      - adminSession: []
-        csrf: []
-      responses:
-        '200':
-          description: 管理员身份
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AdminIdentityResponse'
-        '401':
-          $ref: ./openapi.yaml#/components/responses/Http401
-        '403':
-          $ref: ./openapi.yaml#/components/responses/Http403
-        '500':
-          $ref: ./openapi.yaml#/components/responses/Http500
-        '503':
-          $ref: ./openapi.yaml#/components/responses/Http503
-    put:
-      summary: 按业务请求方法验证管理员凭证，不转发业务正文
-      security:
-      - adminSession: []
-        csrf: []
-      responses:
-        '200':
-          description: 管理员身份
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AdminIdentityResponse'
-        '401':
-          $ref: ./openapi.yaml#/components/responses/Http401
-        '403':
-          $ref: ./openapi.yaml#/components/responses/Http403
-        '500':
-          $ref: ./openapi.yaml#/components/responses/Http500
-        '503':
-          $ref: ./openapi.yaml#/components/responses/Http503
-    patch:
-      summary: 按业务请求方法验证管理员凭证，不转发业务正文
-      security:
-      - adminSession: []
-        csrf: []
-      responses:
-        '200':
-          description: 管理员身份
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AdminIdentityResponse'
-        '401':
-          $ref: ./openapi.yaml#/components/responses/Http401
-        '403':
-          $ref: ./openapi.yaml#/components/responses/Http403
-        '500':
-          $ref: ./openapi.yaml#/components/responses/Http500
-        '503':
-          $ref: ./openapi.yaml#/components/responses/Http503
-    delete:
-      summary: 按业务请求方法验证管理员凭证，不转发业务正文
+      summary: 校验管理员身份和 CSRF Token，不转发业务正文
       security:
       - adminSession: []
         csrf: []

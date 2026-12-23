@@ -19,7 +19,6 @@ public enum ErrorCode {
     ADMIN_SESSION_INVALID(HttpStatus.UNAUTHORIZED, "管理员会话已失效"),
     FORBIDDEN(HttpStatus.FORBIDDEN, "拒绝访问"),
     ACCOUNT_DISABLED(HttpStatus.FORBIDDEN, "账号已被禁用"),
-    CSRF_INVALID(HttpStatus.FORBIDDEN, "CSRF校验失败"),
     NOT_FOUND(HttpStatus.NOT_FOUND, "资源不存在"),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "请求方法不支持"),
     ALREADY_REGISTERED(HttpStatus.CONFLICT, "您已报名该活动，无需重复报名"),
