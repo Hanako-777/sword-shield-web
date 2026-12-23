@@ -13,6 +13,8 @@ import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.time.Instant;
 import java.util.Locale;
@@ -25,6 +27,7 @@ import java.util.Locale;
  */
 @Service
 public class UserService {
+    private static final Logger log = LoggerFactory.getLogger(UserService.class);
     private final UserRepository repo;
     private final LoginSecurityService loginSecurityService;
     private final AccessTokenService accessTokenService;
@@ -111,14 +114,53 @@ public class UserService {
 
     /** 复用已加载的用户，避免前端登录后再查一次资料。 */
     private LoginResult createLogin(User user) {
-        String userId = user.getId().toString();
-        LoginResponse response = new LoginResponse(accessTokenService.issueAccessToken(user.getId()), new LoginResponse.UserSummary(
-                userId, user.getUsername(), user.getNickname(), user.getAvatarUrl()));
+        LoginResponse response = issueAccessToken(user);
         return new LoginResult(response, refreshSessionService.create(user.getId()));
+    }
+
+    /** 注册、登录、刷新复用已加载的用户生成 AT 和摘要。 */
+    private LoginResponse issueAccessToken(User user) {
+        String userId = user.getId().toString();
+        return new LoginResponse(accessTokenService.issueAccessToken(user.getId()), new LoginResponse.UserSummary(
+                userId, user.getUsername(), user.getNickname(), user.getAvatarUrl()));
     }
 
     /** 登录响应正文和仅供 Controller 设置 Cookie 的刷新凭证。 */
     public record LoginResult(LoginResponse response, RefreshSessionService.IssuedRefreshToken refreshToken) {}
+
+    /** 刷新结果包含成功响应或业务错误，明确是否需要清除 RT Cookie。 */
+    public record RefreshResult(LoginResult login, ErrorCode error, boolean clearCookie) {}
+
+    /** 使用 RT 恢复当前用户，并由 Redis 原子完成轮换或撤销。 */
+    public RefreshResult refresh(String refreshToken) {
+        // 1. 解析 RT，读取所属用户；未知格式与已失效会话分别处理。
+        var attempt = refreshSessionService.prepareRefresh(refreshToken);
+        if (attempt == null) {
+            return new RefreshResult(null, ErrorCode.REFRESH_TOKEN_INVALID, false);
+        }
+        if (attempt.userId() == null) {
+            return new RefreshResult(null, ErrorCode.REFRESH_TOKEN_INVALID, true);
+        }
+
+        // 2. 查询账号实际状态。数据库异常交给公共异常处理器。
+        User user = repo.findById(attempt.userId()).orElse(null);
+        boolean enabled = user != null && Integer.valueOf(1).equals(user.getStatus());
+        var outcome = refreshSessionService.rotate(attempt, enabled);
+
+        // 3. 按 Lua 确认的结果签发 AT、下发返回的 RT 或拒绝请求。
+        return switch (outcome.status()) {
+            case AT_ONLY, ROTATED, RECOVERED -> new RefreshResult(
+                    new LoginResult(issueAccessToken(user), outcome.refreshToken()), null, false);
+            case INVALID -> new RefreshResult(null, ErrorCode.REFRESH_TOKEN_INVALID, false);
+            case SESSION_GONE -> new RefreshResult(null, ErrorCode.REFRESH_TOKEN_INVALID, true);
+            case ACCOUNT_UNAVAILABLE -> new RefreshResult(null,
+                    user == null ? ErrorCode.REFRESH_TOKEN_INVALID : ErrorCode.ACCOUNT_DISABLED, true);
+            case REPLAY -> {
+                log.warn("检测到 RT 重放，已撤销刷新会话 userId={}", attempt.userId());
+                yield new RefreshResult(null, ErrorCode.REFRESH_TOKEN_INVALID, true);
+            }
+        };
+    }
 
     /** 校验登录凭证，成功建立登录会话，凭证错误计入登录失败次数。 */
     public LoginResult login(String username, String password, String clientIp) {

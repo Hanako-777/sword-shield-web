@@ -87,6 +87,14 @@ class AdminSecurityRoutingTest {
         upstream = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         upstream.createContext("/internal/admin/auth/verify", AdminSecurityRoutingTest::validateSession);
         upstream.createContext("/api/admin/auth", AdminSecurityRoutingTest::adminAuth);
+        upstream.createContext("/api/user/auth/refresh", exchange -> {
+            var headers = exchange.getRequestHeaders();
+            if (headers.containsKey("Authorization") || !"refresh_token=test-rt".equals(headers.getFirst("Cookie"))) {
+                reply(exchange, 400, "{}");
+                return;
+            }
+            reply(exchange, 200, "{\"refresh\":true}");
+        });
         upstream.createContext("/api/content", exchange -> reply(exchange, 200, "{\"content\":true}"));
         upstream.createContext("/api/file/upload", AdminSecurityRoutingTest::uploadedFile);
         upstream.start();
@@ -101,6 +109,18 @@ class AdminSecurityRoutingTest {
     @AfterAll
     static void stopUpstream() {
         upstream.stop(0);
+    }
+
+    /** 刷新仅依赖 RT Cookie，仍执行网关已有的浏览器来源校验。 */
+    @Test
+    void refreshForwardsOnlyPortalCookieWithoutAccessToken() throws Exception {
+        var accepted = send("POST", "/api/user/auth/refresh", "Cookie", "refresh_token=test-rt; admin_session=stale",
+                "Origin", "http://localhost:5173");
+        assertThat(accepted.statusCode()).isEqualTo(200);
+        assertThat(accepted.body()).isEqualTo("{\"refresh\":true}");
+        var denied = send("POST", "/api/user/auth/refresh", "Cookie", "refresh_token=test-rt",
+                "Origin", "https://evil.example");
+        assertThat(denied.statusCode()).isEqualTo(403);
     }
 
     /** 用唯一日志标记核对当前 profile 的实际输出器、控制台与两份本地日志。 */

@@ -1,5 +1,6 @@
 package com.swordshield.user.controller;
 
+import com.swordshield.common.BusinessException;
 import com.swordshield.user.dto.LoginRequest;
 import com.swordshield.user.dto.LoginResponse;
 import org.springframework.http.CacheControl;
@@ -20,6 +21,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.Locale;
 import java.time.Duration;
@@ -72,12 +74,29 @@ public class UserController {
         return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, refreshCookie("", Duration.ZERO).toString()).build();
     }
 
-    /** 登录和注册共用 Cookie 下发及禁止缓存的响应规则。 */
+    /** 刷新时仅在轮换或恢复成功时下发 RT，失效会话按结果清 Cookie。 */
+    @PostMapping("/auth/refresh")
+    @Operation(summary = "刷新用户凭证", description = "使用 RT 换取访问令牌，并按轮换结果设置 Cookie")
+    public ResponseEntity<LoginResponse> refresh(@CookieValue(name = REFRESH_COOKIE, required = false) String token,
+                                                  HttpServletResponse response) {
+        var result = service.refresh(token);
+        if (result.error() != null) {
+            if (result.clearCookie()) {
+                response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie("", Duration.ZERO).toString());
+            }
+            throw new BusinessException(result.error());
+        }
+        return loginResponse(HttpStatus.OK, result.login());
+    }
+
+    /** 登录、注册和刷新共用 Cookie 下发及禁止缓存的响应规则。 */
     private ResponseEntity<LoginResponse> loginResponse(HttpStatus status, UserService.LoginResult login) {
         var refresh = login.refreshToken();
-        return ResponseEntity.status(status).cacheControl(CacheControl.noStore())
-                .header(HttpHeaders.SET_COOKIE, refreshCookie(refresh.token(), refresh.remainingLifetime()).toString())
-                .body(login.response());
+        var response = ResponseEntity.status(status).cacheControl(CacheControl.noStore());
+        if (refresh != null) {
+            response.header(HttpHeaders.SET_COOKIE, refreshCookie(refresh.token(), refresh.remainingLifetime()).toString());
+        }
+        return response.body(login.response());
     }
 
     /** 下发与清除 RT 使用相同的 Cookie 名称、路径和安全属性。 */

@@ -277,7 +277,7 @@ export FILE_LOCAL_DIR=./uploads
 - 成功直接返回业务对象或集合。没有内容时返回 204。文件和预签名地址使用二进制或文本。失败按实际 HTTP 状态返回 `application/json` 极简 `ApiErrorResponse`（`{ code, message, traceId, errors? }`），使用 `ErrorCode` 枚举名判断原因，`message` 供展示，`errors` 为扁平字段映射。响应头 `X-Trace-Id` 用于关联请求日志。
 - 用户登录 POST /api/user/auth/login，注册 POST /api/user/auth/register。响应包含 accessToken 和 user。管理员登录及 me 返回 csrfToken 和 admin，退出成功无正文。Gateway 按原始 HTTP 方法调用 /internal/admin/auth/verify。
 - 内部 verify 的 500/503 保留原状态，网关用本地安全提示生成响应。未单独处理的 MySQL/Redis 异常由 Identity 返回 500。无实例返回 503、连接失败或身份响应畸形返回 502、三秒超时返回 504，均终止业务转发。
-- 当前已完成阶段 5。用户 AT 使用 RS256，前端仍暂用 localStorage；注册、登录创建 Redis 刷新会话，退出撤销会话并清 Cookie。用户 refresh 在阶段 6 接入正式轮换逻辑。
+- 当前已完成阶段 6。用户 AT 使用 RS256，前端仍暂用 localStorage；注册、登录建立刷新会话，刷新使用正式轮换与弱网恢复逻辑，退出撤销会话并清 Cookie。阶段 7 完成前端自动刷新。
 
 ### 时间与序列化
 - 默认时区：`APP_TIME_ZONE`（默认 `Asia/Shanghai`）
@@ -326,9 +326,9 @@ Identity 读私钥（PKCS#8）和公钥，Gateway 只读同一公钥（X.509）�
 
 ### 用户端刷新会话配置
 
-RT 由独立随机 sid 与秘密组成，Redis 仅保存完整 RT 的 SHA-256 摘要以及用户 ID、当前凭证创建时间、绝对到期时间。登录或注册成功后下发七天有效的 HttpOnly Cookie，绝对期限三十天。退出通过 Cookie 核对归属后原子撤销对应会话。HTTPS 默认开启 `Secure`，本地 HTTP 开发启动 Identity 时设置 `REFRESH_COOKIE_SECURE=false`。刷新会话的轮换、弱网恢复与真实 Redis 测试在阶段 6 完成。
+RT 由独立随机 sid 与秘密组成，Redis 仅保存完整 RT 的 SHA-256 摘要以及用户 ID、当前凭证创建时间、绝对到期时间。登录或注册成功后下发七天有效的 HttpOnly Cookie，绝对期限三十天。退出通过 Cookie 核对归属后原子撤销对应会话。HTTPS 默认开启 `Secure`，本地 HTTP 开发启动 Identity 时设置 `REFRESH_COOKIE_SECURE=false`。刷新通过 HMAC 确定性派生后继 RT，十秒恢复窗口、二十秒最小轮换间隔，历史摘要保留七天且不超过绝对期限。Identity 启动时须配置独立的 `REFRESH_HMAC_KEY`（32 字节安全随机数的 Base64 编码），所有实例和重启保持一致。可以使用 `openssl rand -base64 32` 生成；密钥不提交仓库。
 
-## 登录保护测试
+## 登录保护与刷新会话测试
 
 `LoginSecurityRedisTest` 使用真实 Redis 验证计数、过期和账号锁定。准备一个独立的本地测试 Redis（例如端口 16380），执行：
 

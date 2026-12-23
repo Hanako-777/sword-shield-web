@@ -118,7 +118,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 刷新凭证，阶段 6 开通 */
+        /**
+         * 刷新用户凭证
+         * @description 使用 RT 换取 AT；当前 RT 不足 20 秒只签发 AT，正常轮换或十秒内恢复时设置 Cookie。无效、过期、重放统一返回 REFRESH_TOKEN_INVALID。
+         */
         post: {
             parameters: {
                 query?: never;
@@ -128,7 +131,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description 刷新凭证，阶段 6 开通 */
+                /** @description 刷新用户凭证 */
                 200: {
                     headers: {
                         /** @description 与请求日志关联的追踪 ID */
@@ -142,8 +145,30 @@ export interface paths {
                         "application/json": components["schemas"]["LoginResponse"];
                     };
                 };
-                401: components["responses"]["Http401"];
-                403: components["responses"]["Http403"];
+                /** @description 刷新会话无效、过期或重放。已失效会话或重放时清除 Cookie。 */
+                401: {
+                    headers: {
+                        /** @description 确认会话已失效时清除 refresh_token，Max-Age=0。 */
+                        "Set-Cookie"?: string;
+                        "X-Trace-Id"?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorResponse"];
+                    };
+                };
+                /** @description 账号禁用或来源检查失败；账号禁用且凭证属于会话时撤销会话并清除 Cookie。 */
+                403: {
+                    headers: {
+                        /** @description 确认账号禁用时清除 refresh_token，Max-Age=0。 */
+                        "Set-Cookie"?: string;
+                        "X-Trace-Id"?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorResponse"];
+                    };
+                };
                 500: components["responses"]["Http500"];
                 503: components["responses"]["Http503"];
             };

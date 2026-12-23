@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: 西湖论剑 · 增强版浏览器 API
   version: 1.0.0
-  description: 浏览器 /api 写请求统一检查 Origin，缺失时检查 Referer（模拟支付回调除外）。登录保护使用 Redis。用户登录、注册与退出已开通刷新会话；刷新接口将在阶段 6 开通。业务接口按当前控制器声明描述，动态 Map 的字段由各业务模块维护。
+  description: 浏览器 /api 写请求统一检查 Origin，缺失时检查 Referer（模拟支付回调除外）。登录保护使用 Redis。用户注册、登录、刷新和退出均已接入 Redis 刷新会话。业务接口按当前控制器声明描述，动态 Map 的字段由各业务模块维护。
 paths:
   /api/user/auth/register:
     post:
@@ -91,12 +91,13 @@ paths:
               $ref: '#/components/schemas/LoginRequest'
   /api/user/auth/refresh:
     post:
-      summary: 刷新凭证，阶段 6 开通
+      summary: 刷新用户凭证
+      description: 使用 RT 换取 AT；当前 RT 不足 20 秒只签发 AT，正常轮换或十秒内恢复时设置 Cookie。无效、过期、重放统一返回 REFRESH_TOKEN_INVALID。
       security:
       - userRefresh: []
       responses:
         '200':
-          description: 刷新凭证，阶段 6 开通
+          description: 刷新用户凭证
           headers:
             X-Trace-Id:
               description: 与请求日志关联的追踪 ID
@@ -115,14 +116,37 @@ paths:
               schema:
                 $ref: '#/components/schemas/LoginResponse'
         '401':
-          $ref: '#/components/responses/Http401'
+          description: 刷新会话无效、过期或重放。已失效会话或重放时清除 Cookie。
+          headers:
+            Set-Cookie:
+              description: 确认会话已失效时清除 refresh_token，Max-Age=0。
+              schema:
+                type: string
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
         '403':
-          $ref: '#/components/responses/Http403'
+          description: 账号禁用或来源检查失败；账号禁用且凭证属于会话时撤销会话并清除 Cookie。
+          headers:
+            Set-Cookie:
+              description: 确认账号禁用时清除 refresh_token，Max-Age=0。
+              schema:
+                type: string
+            X-Trace-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
         '500':
           $ref: '#/components/responses/Http500'
         '503':
           $ref: '#/components/responses/Http503'
-      x-implementation-stage: 6
   /api/user/auth/logout:
     post:
       summary: 撤销当前刷新会话

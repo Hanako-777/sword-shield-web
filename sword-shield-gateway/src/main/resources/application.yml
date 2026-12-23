@@ -20,6 +20,7 @@ gateway:
       - /api/user/auth/login
       - /api/user/auth/register
       - /api/user/auth/logout
+      - /api/user/auth/refresh
       - /api/activity/list**
       - /api/activity/detail**
       - /api/activity/statistics**

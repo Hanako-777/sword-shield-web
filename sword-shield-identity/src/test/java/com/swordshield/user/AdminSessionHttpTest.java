@@ -54,6 +54,7 @@ class AdminSessionHttpTest {
 
     @DynamicPropertySource
     static void configureStores(DynamicPropertyRegistry properties) {
+        properties.add("app.security.refresh.hmac-key", () -> RefreshSessionRedisTest.TEST_HMAC_KEY);
         properties.add("app.jwt.public-key-location", () -> TestJwtKeys.PUBLIC_KEY.toUri().toString());
         properties.add("app.jwt.private-key-location", () -> TestJwtKeys.PRIVATE_KEY.toUri().toString());
         properties.add("spring.datasource.url", () -> "jdbc:mysql://127.0.0.1:"
