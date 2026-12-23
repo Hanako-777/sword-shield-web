@@ -3,7 +3,6 @@ package com.swordshield.user.service;
 import com.swordshield.common.BusinessException;
 import com.swordshield.common.ErrorCode;
 
-import com.swordshield.common.JwtUtil;
 import com.swordshield.user.domain.User;
 import com.swordshield.user.dto.LoginResponse;
 import com.swordshield.user.dto.UpdateUserProfileRequest;
@@ -28,11 +27,13 @@ import java.util.Locale;
 public class UserService {
     private final UserRepository repo;
     private final LoginSecurityService loginSecurityService;
+    private final AccessTokenService accessTokenService;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
 
-    public UserService(UserRepository repo, LoginSecurityService loginSecurityService) {
+    public UserService(UserRepository repo, LoginSecurityService loginSecurityService, AccessTokenService accessTokenService) {
         this.repo = repo;
         this.loginSecurityService = loginSecurityService;
+        this.accessTokenService = accessTokenService;
     }
 
     /** 用户名唯一索引名称，与数据库表 user 的 uk_username 保持一致。 */
@@ -104,7 +105,7 @@ public class UserService {
     /** 复用已加载的用户，避免前端登录后再查一次资料。 */
     private LoginResponse issueAccessToken(User user) {
         String userId = user.getId().toString();
-        return new LoginResponse(JwtUtil.generateToken(userId), new LoginResponse.UserSummary(
+        return new LoginResponse(accessTokenService.issueAccessToken(user.getId()), new LoginResponse.UserSummary(
                 userId, user.getUsername(), user.getNickname(), user.getAvatarUrl()));
     }
 

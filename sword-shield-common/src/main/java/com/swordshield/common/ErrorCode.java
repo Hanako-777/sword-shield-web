@@ -12,7 +12,6 @@ public enum ErrorCode {
     BAD_REQUEST(HttpStatus.BAD_REQUEST, "请求参数错误"),
     VALIDATION_FAILED(HttpStatus.BAD_REQUEST, "请检查提交的字段"),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "请先登录"),
-    ACCESS_TOKEN_EXPIRED(HttpStatus.UNAUTHORIZED, "访问令牌已过期"),
     ACCESS_TOKEN_INVALID(HttpStatus.UNAUTHORIZED, "访问令牌无效"),
     REFRESH_TOKEN_INVALID(HttpStatus.UNAUTHORIZED, "刷新凭证无效或已过期"),
     REFRESH_TOKEN_REUSED(HttpStatus.UNAUTHORIZED, "刷新凭证已被使用"),

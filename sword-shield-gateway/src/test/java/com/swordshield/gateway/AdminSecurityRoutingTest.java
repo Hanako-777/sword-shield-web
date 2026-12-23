@@ -6,7 +6,9 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.core.FileAppender;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import com.swordshield.common.JwtUtil;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -14,8 +16,13 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.KeyPairGenerator;
+import java.security.interfaces.RSAPublicKey;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -31,6 +38,12 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -45,6 +58,7 @@ import org.springframework.test.context.DynamicPropertySource;
 class AdminSecurityRoutingTest {
     private static final AtomicInteger FILE_REQUESTS = new AtomicInteger();
     private static HttpServer upstream;
+    private static JwtEncoder jwtEncoder;
 
     @LocalServerPort
     private int port;
@@ -56,7 +70,20 @@ class AdminSecurityRoutingTest {
 
     /** 用本地上游检查网关真实的安全链、服务发现与转发请求。 */
     @DynamicPropertySource
-    static void registerUpstream(DynamicPropertyRegistry registry) throws IOException {
+    static void registerUpstream(DynamicPropertyRegistry registry) throws Exception {
+        // 测试独立生成密钥，由真实网关读取公钥并验签。
+        var generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        var keyPair = generator.generateKeyPair();
+        jwtEncoder = new NimbusJwtEncoder(new ImmutableJWKSet<>(new JWKSet(
+                new RSAKey.Builder((RSAPublicKey) keyPair.getPublic()).privateKey(keyPair.getPrivate()).build())));
+        Path publicKeyFile = Files.createTempFile("sword-shield-gateway-test-", ".pem");
+        publicKeyFile.toFile().deleteOnExit();
+        Files.writeString(publicKeyFile, "-----BEGIN PUBLIC KEY-----\n"
+                + Base64.getMimeEncoder(64, new byte[]{'\n'}).encodeToString(keyPair.getPublic().getEncoded())
+                + "\n-----END PUBLIC KEY-----\n");
+        registry.add("app.jwt.public-key-location", () -> publicKeyFile.toUri().toString());
+
         upstream = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         upstream.createContext("/internal/admin/auth/verify", AdminSecurityRoutingTest::validateSession);
         upstream.createContext("/api/admin/auth", AdminSecurityRoutingTest::adminAuth);
@@ -137,7 +164,7 @@ class AdminSecurityRoutingTest {
         String upload = "/api/admin/file/upload";
         // 1. 会话校验拒绝或 Identity 不可用时，业务服务均收不到上传。
         int uploadsBefore = FILE_REQUESTS.get();
-        assertThat(send("POST", upload, "Authorization", "Bearer " + JwtUtil.generateToken("21"), "Origin", "http://localhost:5173").statusCode())
+        assertThat(send("POST", upload, "Authorization", "Bearer " + userToken("21", "sword-shield-portal-api", Instant.now()), "Origin", "http://localhost:5173").statusCode())
                 .isEqualTo(401);
         assertThat(send("POST", upload, "Cookie", "admin_session=stale", "Origin", "http://localhost:5173").statusCode()).isEqualTo(401);
         var invalidCsrf = send("POST", upload, "Cookie", "admin_session=valid", "Origin", "http://localhost:5173");
@@ -186,19 +213,38 @@ class AdminSecurityRoutingTest {
         // 1. 公开读取照常开放，资料和媒体的写操作属于后台链。
         assertThat(send("GET", "/api/content/materials").statusCode()).isEqualTo(200);
         assertThat(send("GET", "/api/content/media/item").statusCode()).isEqualTo(200);
-        String userToken = "Bearer " + JwtUtil.generateToken("21");
+        Instant now = Instant.now();
+        String userToken = "Bearer " + userToken("21", "sword-shield-portal-api", now);
         assertThat(send("POST", "/api/content/material", "Authorization", userToken, "Origin", "http://localhost:5173").statusCode()).isEqualTo(401);
         assertThat(send("DELETE", "/api/content/media/1", "Authorization", userToken, "Origin", "http://localhost:5173").statusCode()).isEqualTo(401);
         assertThat(send("GET", "/internal/admin/auth/verify", "Authorization", userToken, "Origin", "http://localhost:5173").statusCode())
                 .isEqualTo(403);
 
-        // 2. 前台 JWT 保留普通用户身份，旧后台 JWT 不再能进入前台上传。
-        assertThat(send("POST", "/api/file/upload",
-                "Authorization", "Bearer " + JwtUtil.generateToken("admin_42"), "Origin", "http://localhost:5173").statusCode()).isEqualTo(401);
+        // 2. 已过期或不符合用户 AT 声明的令牌，均由网关提前拒绝。
+        int uploadsBefore = FILE_REQUESTS.get();
+        for (String invalid : List.of(
+                userToken("21", "sword-shield-portal-api", now.minusSeconds(700)),
+                userToken("21", "other-api", now),
+                userToken("admin_42", "sword-shield-portal-api", now),
+                "invalid.jwt.token")) {
+            var denied = send("POST", "/api/file/upload", "Authorization", "Bearer " + invalid, "Origin", "http://localhost:5173");
+            assertThat(denied.statusCode()).isEqualTo(401);
+            assertThat(denied.body()).contains("\"code\":\"ACCESS_TOKEN_INVALID\"");
+        }
+        assertThat(FILE_REQUESTS.get()).isEqualTo(uploadsBefore);
+        assertThat(send("POST", "/api/ai/chat", "Origin", "http://localhost:5173").statusCode()).isEqualTo(401);
         var response = send("POST", "/api/file/upload", "Authorization", userToken, "Cookie", "admin_session=valid",
                 "X-Admin-Id", "external", "X-Admin-Roles", "external", "Origin", "http://localhost:5173");
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body()).isEqualTo("{\"upload\":\"21/null/null/21\"}");
+    }
+
+    /** 用测试私钥签发指定受众和时间的 JWT，供真实网关验证。 */
+    private static String userToken(String subject, String audience, Instant issuedAt) {
+        var claims = JwtClaimsSet.builder().issuer("sword-shield-identity").audience(List.of(audience))
+                .subject(subject).issuedAt(issuedAt).expiresAt(issuedAt.plusSeconds(600)).build();
+        return jwtEncoder.encode(JwtEncoderParameters.from(JwsHeader.with(SignatureAlgorithm.RS256).build(), claims))
+                .getTokenValue();
     }
 
     /** 真实网关在转发和远程认证之前统一拒绝不可信的浏览器写请求。 */

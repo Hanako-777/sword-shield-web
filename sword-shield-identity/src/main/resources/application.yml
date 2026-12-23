@@ -26,6 +26,11 @@ springdoc:
     path: /api/user/v3/api-docs
 
 app:
+  jwt:
+    issuer: sword-shield-identity
+    audience: sword-shield-portal-api
+    public-key-location: ${JWT_PUBLIC_KEY_LOCATION:file:./.keys/jwt-public.pem}
+    private-key-location: ${JWT_PRIVATE_KEY_LOCATION:file:./.keys/jwt-private.pem}
   security:
     login:
       rate-limit:

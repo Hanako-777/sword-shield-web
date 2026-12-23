@@ -1,8 +1,11 @@
 server:
   port: 8080
   max-http-request-header-size: 10MB
-jwt:
-  secret: ${JWT_SECRET:swordshield-dev-secret-change-me}
+app:
+  jwt:
+    issuer: sword-shield-identity
+    audience: sword-shield-portal-api
+    public-key-location: ${JWT_PUBLIC_KEY_LOCATION:file:./.keys/jwt-public.pem}
 gateway:
   security:
     allowed-origins: ${GATEWAY_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost,http://127.0.0.1,http://localhost:8080,http://127.0.0.1:8080}
@@ -29,7 +32,8 @@ gateway:
       - /api/file/presigned**
       - /api/interaction/comments**
       - /api/interaction/likes/count**
-      - /api/ai/**
+      - /api/ai/poster-copy
+      - /api/ai/status
       - /api/payment/products**
       - /api/payment/callback/**
       - /api/file/raw**

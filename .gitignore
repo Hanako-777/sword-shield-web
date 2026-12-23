@@ -1,5 +1,6 @@
 .serena
 .tmp
+.keys/
 .idea
 data
 logs

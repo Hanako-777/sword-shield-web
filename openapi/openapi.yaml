@@ -665,6 +665,8 @@ paths:
   /api/ai/chat:
     post:
       summary: 智能问答
+      security:
+      - accessToken: []
       requestBody:
         required: true
         content:
@@ -687,6 +689,8 @@ paths:
                 additionalProperties: {}
         '403':
           $ref: '#/components/responses/Http403'
+        '401':
+          $ref: '#/components/responses/Http401'
         default:
           $ref: '#/components/responses/Failure'
   /api/ai/poster-copy:
@@ -736,6 +740,8 @@ paths:
   /api/ai/history:
     get:
       summary: 问答历史
+      security:
+      - accessToken: []
       parameters:
       - name: sessionId
         in: query
@@ -759,6 +765,8 @@ paths:
               schema:
                 type: array
                 items: {}
+        '401':
+          $ref: '#/components/responses/Http401'
         default:
           $ref: '#/components/responses/Failure'
   /api/content/admin/articles:
@@ -2176,7 +2184,6 @@ components:
       - BAD_REQUEST
       - VALIDATION_FAILED
       - UNAUTHORIZED
-      - ACCESS_TOKEN_EXPIRED
       - ACCESS_TOKEN_INVALID
       - REFRESH_TOKEN_INVALID
       - REFRESH_TOKEN_REUSED
@@ -2200,8 +2207,6 @@ components:
         VALIDATION_FAILED 400 请检查提交的字段
 
         UNAUTHORIZED 401 请先登录
-
-        ACCESS_TOKEN_EXPIRED 401 访问令牌已过期
 
         ACCESS_TOKEN_INVALID 401 访问令牌无效
 
@@ -2869,6 +2874,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+      description: Identity 使用 RS256 签发有效期十分钟的 AT，Gateway 使用固定公钥及框架默认时间容忍进行校验。
     userRefresh:
       type: apiKey
       in: cookie
@@ -2894,8 +2900,12 @@ components:
           schema:
             $ref: '#/components/schemas/ApiErrorResponse'
     Http401:
-      description: UNAUTHORIZED、ACCESS_TOKEN_EXPIRED、ACCESS_TOKEN_INVALID、REFRESH_TOKEN_INVALID、REFRESH_TOKEN_REUSED、ADMIN_SESSION_INVALID
+      description: UNAUTHORIZED、ACCESS_TOKEN_INVALID（Gateway 在转发前拒绝无效或过期的 AT）、REFRESH_TOKEN_INVALID、REFRESH_TOKEN_REUSED、ADMIN_SESSION_INVALID
       headers:
+        WWW-Authenticate:
+          description: 前台 Bearer 认证失败时返回 Bearer 或 Bearer error="invalid_token"。
+          schema:
+            type: string
         X-Trace-Id:
           description: 与请求日志关联的追踪 ID
           schema:

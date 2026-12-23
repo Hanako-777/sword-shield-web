@@ -303,12 +303,26 @@ export FILE_LOCAL_DIR=./uploads
 - Nacos：`NACOS_SERVER_ADDR` / `NACOS_CONFIG_ENABLED`
 - Redis：`REDIS_URL` / `REDIS_TIMEOUT`
 - Sentinel：`SENTINEL_DASHBOARD` / `SENTINEL_GROUP_ID`
-- JWT（网关）：`JWT_SECRET`
+- JWT（Identity）：`JWT_PRIVATE_KEY_LOCATION` 和 `JWT_PUBLIC_KEY_LOCATION`；Gateway 只配置 `JWT_PUBLIC_KEY_LOCATION`。
 - Tracing：`MANAGEMENT_TRACING_ENABLED` / `TRACING_SAMPLING_PROBABILITY` / `OTLP_TRACING_ENDPOINT`
 - Dubbo：`DUBBO_PORT` / `DUBBO_NACOS_GROUP` / `DUBBO_REGISTRY_ADDRESS` / `DUBBO_CONFIG_CENTER_ADDRESS` / `DUBBO_METADATA_REPORT_ADDRESS`
 - RocketMQ（海报任务）：`ROCKETMQ_NAME_SERVER` / `POSTER_MQ_ENABLED` / `POSTER_MQ_TOPIC` / `POSTER_PRESIGN_EXPIRE_SECONDS`
 - 登录保护（认证服务）：`LOGIN_RATE_LIMIT_IP_PER_MIN` / `LOGIN_LOCK_USER_MAX_FAILURES` / `LOGIN_LOCK_USER_WINDOW_SECONDS` / `LOGIN_LOCK_USER_LOCK_SECONDS`
 - 浏览器写请求来源白名单（网关）：`GATEWAY_ALLOWED_ORIGINS`，填写公开站点的完整 Origin，以逗号分隔。前端 Nginx 为外部入口，网关与认证服务仅在集群内暴露。Nginx 覆盖 X-Forwarded-For，认证服务使用 Tomcat 原生转发头解析。
+
+### 用户端 JWT 密钥配置
+
+在增强版项目目录生成一对 RSA 2048 位密钥（`.keys/` 已由 Git 忽略）：
+
+```bash
+mkdir .keys
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out .keys/jwt-private.pem
+openssl pkey -in .keys/jwt-private.pem -pubout -out .keys/jwt-public.pem
+```
+
+Identity 读私钥（PKCS#8）和公钥，Gateway 只读同一公钥（X.509）。默认读取当前工作目录下的 `.keys/jwt-private.pem`、`.keys/jwt-public.pem`，不同工作目录或容器中可分别通过环境变量配置绝对 `file:` 路径。私钥仅部署到 Identity，密钥文件需在重启时保持一致；替换密钥会使旧 AT 失效。
+
+用户 AT 的签发有效期为十分钟，网关使用 Spring Security 默认 60 秒时间容忍。JWT 校验失败统一返回 `401 ACCESS_TOKEN_INVALID`；后续阶段 7 据此刷新和重发一次。旧的业务服务身份读取与海报内部签发逻辑将在阶段 8 清理。
 
 ## 登录保护测试
 

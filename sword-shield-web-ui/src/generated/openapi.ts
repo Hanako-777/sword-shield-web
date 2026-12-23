@@ -987,6 +987,7 @@ export interface paths {
                         };
                     };
                 };
+                401: components["responses"]["Http401"];
                 403: components["responses"]["Http403"];
                 default: components["responses"]["Failure"];
             };
@@ -1114,6 +1115,7 @@ export interface paths {
                         "application/json": unknown[];
                     };
                 };
+                401: components["responses"]["Http401"];
                 default: components["responses"]["Failure"];
             };
         };
@@ -3215,7 +3217,6 @@ export interface components {
          * @description BAD_REQUEST 400 请求参数错误
          *     VALIDATION_FAILED 400 请检查提交的字段
          *     UNAUTHORIZED 401 请先登录
-         *     ACCESS_TOKEN_EXPIRED 401 访问令牌已过期
          *     ACCESS_TOKEN_INVALID 401 访问令牌无效
          *     REFRESH_TOKEN_INVALID 401 刷新凭证无效或已过期
          *     REFRESH_TOKEN_REUSED 401 刷新凭证已被使用
@@ -3561,9 +3562,11 @@ export interface components {
                 "application/json": components["schemas"]["ApiErrorResponse"];
             };
         };
-        /** @description UNAUTHORIZED、ACCESS_TOKEN_EXPIRED、ACCESS_TOKEN_INVALID、REFRESH_TOKEN_INVALID、REFRESH_TOKEN_REUSED、ADMIN_SESSION_INVALID */
+        /** @description UNAUTHORIZED、ACCESS_TOKEN_INVALID（Gateway 在转发前拒绝无效或过期的 AT）、REFRESH_TOKEN_INVALID、REFRESH_TOKEN_REUSED、ADMIN_SESSION_INVALID */
         Http401: {
             headers: {
+                /** @description 前台 Bearer 认证失败时返回 Bearer 或 Bearer error="invalid_token"。 */
+                "WWW-Authenticate"?: string;
                 /** @description 与请求日志关联的追踪 ID */
                 "X-Trace-Id"?: string;
                 [name: string]: unknown;
@@ -3659,7 +3662,6 @@ export enum ErrorCode {
     BAD_REQUEST = "BAD_REQUEST",
     VALIDATION_FAILED = "VALIDATION_FAILED",
     UNAUTHORIZED = "UNAUTHORIZED",
-    ACCESS_TOKEN_EXPIRED = "ACCESS_TOKEN_EXPIRED",
     ACCESS_TOKEN_INVALID = "ACCESS_TOKEN_INVALID",
     REFRESH_TOKEN_INVALID = "REFRESH_TOKEN_INVALID",
     REFRESH_TOKEN_REUSED = "REFRESH_TOKEN_REUSED",

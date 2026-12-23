@@ -7,29 +7,38 @@ import org.springframework.cloud.client.loadbalancer.reactive.ReactorLoadBalance
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
-import org.springframework.security.oauth2.core.OAuth2Error;
-import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.security.oauth2.jwt.JwtClaimNames;
+import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
+import org.springframework.security.converter.RsaKeyConverters;
+import org.springframework.security.oauth2.server.resource.BearerTokenErrorCodes;
 import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.security.web.server.authentication.AuthenticationWebFilter;
 import org.springframework.security.web.server.context.NoOpServerSecurityContextRepository;
 import org.springframework.security.web.server.savedrequest.NoOpServerRequestCache;
 import org.springframework.security.web.server.util.matcher.NegatedServerWebExchangeMatcher;
 import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatchers;
-import org.springframework.util.StringUtils;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Mono;
 
-import javax.crypto.SecretKey;
-import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
+import java.io.IOException;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
 
 /**
  * 网关安全配置类
@@ -39,8 +48,6 @@ import java.nio.charset.StandardCharsets;
 @EnableWebFluxSecurity
 @EnableConfigurationProperties(GatewaySecurityProperties.class)
 public class SecurityConfig {
-    private static final String DEFAULT_SECRET = "swordshield-dev-secret-change-me";
-    private static final String ADMIN_PREFIX = "admin_";
     private static final String[] PUBLIC_CONTENT_READS = {
             "/api/content/materials", "/api/content/material",
             "/api/content/media", "/api/content/media/item", "/api/content/media/by-article"
@@ -97,6 +104,7 @@ public class SecurityConfig {
     @Order(2)
     public SecurityWebFilterChain portalSecurityWebFilterChain(ServerHttpSecurity http, GatewaySecurityProperties props) {
         return apiSecurity(http, props)
+                .exceptionHandling(ex -> ex.authenticationEntryPoint(this::portalAuthenticationFailure))
                 .authorizeExchange(exchanges -> {
                     exchanges.pathMatchers("/internal/**").denyAll();
                     exchanges.pathMatchers(HttpMethod.GET, PUBLIC_CONTENT_READS).permitAll();
@@ -111,9 +119,27 @@ public class SecurityConfig {
                     exchanges.anyExchange().authenticated();
                 })
                 .oauth2ResourceServer(oauth2 -> oauth2
-                        .authenticationEntryPoint((exchange, ex) -> errors.writeError(exchange, ErrorCode.UNAUTHORIZED))
+                        .authenticationEntryPoint(this::portalAuthenticationFailure)
                         .jwt(Customizer.withDefaults()))
                 .build();
+    }
+
+    /** 将框架的 Bearer 认证结果转换为统一错误响应。 */
+    private Mono<Void> portalAuthenticationFailure(ServerWebExchange exchange, AuthenticationException failure) {
+        if (failure instanceof OAuth2AuthenticationException oauth2) {
+            String code = oauth2.getError().getErrorCode();
+            if (BearerTokenErrorCodes.INVALID_REQUEST.equals(code)) {
+                exchange.getResponse().getHeaders().set(HttpHeaders.WWW_AUTHENTICATE, "Bearer error=\"invalid_request\"");
+                return errors.writeError(exchange, ErrorCode.BAD_REQUEST);
+            }
+            if (BearerTokenErrorCodes.INVALID_TOKEN.equals(code)) {
+                // 阶段 7 凭此错误码确认请求尚未转发，可以在刷新成功后重发一次。
+                exchange.getResponse().getHeaders().set(HttpHeaders.WWW_AUTHENTICATE, "Bearer error=\"invalid_token\"");
+                return errors.writeError(exchange, ErrorCode.ACCESS_TOKEN_INVALID);
+            }
+        }
+        exchange.getResponse().getHeaders().set(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+        return errors.writeError(exchange, ErrorCode.UNAUTHORIZED);
     }
 
     /** 为 JSON API 禁用浏览器登录流程，网关不创建或保存会话。 */
@@ -131,48 +157,35 @@ public class SecurityConfig {
                         .accessDeniedHandler((exchange, failure) -> errors.writeError(exchange, ErrorCode.FORBIDDEN)));
     }
 
-    /**
-     * 创建JWT解码器
-     * 根据配置的密钥创建NimbusReactiveJwtDecoder，用于解码和验证JWT令牌
-     *
-     * @param jwtSecretProperty JWT密钥配置属性
-     * @return JWT解码器
-     */
+    /** 使用固定公钥创建 JWT 解码器，复用框架的签名、时间和声明验证。 */
     @Bean
-    public ReactiveJwtDecoder reactiveJwtDecoder(@Value("${jwt.secret:}") String jwtSecretProperty) {
-        String secret = resolveSecret(jwtSecretProperty);
-        if (secret.getBytes(StandardCharsets.UTF_8).length < 32) {
-            throw new IllegalArgumentException("jwt.secret/JWT_SECRET must be at least 32 bytes for HS256");
+    public ReactiveJwtDecoder reactiveJwtDecoder(@Value("${app.jwt.public-key-location}") Resource publicKeyFile,
+                                                 @Value("${app.jwt.issuer}") String issuer,
+                                                 @Value("${app.jwt.audience}") String audience) throws IOException {
+        // 1. 只使用配置的 RSA 公钥和 RS256 算法进行验签。
+        NimbusReactiveJwtDecoder decoder;
+        try (var publicKey = publicKeyFile.getInputStream()) {
+            decoder = NimbusReactiveJwtDecoder.withPublicKey(RsaKeyConverters.x509().convert(publicKey))
+                    .signatureAlgorithm(SignatureAlgorithm.RS256).build();
         }
-        SecretKey key = new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
-        NimbusReactiveJwtDecoder decoder = NimbusReactiveJwtDecoder.withSecretKey(key).build();
-        // 旧后台 JWT 曾用同一密钥签发，前台链需要明确拒绝这些仍在有效期内的令牌。
-        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefault(), jwt ->
-                jwt.getSubject() != null && jwt.getSubject().startsWith(ADMIN_PREFIX)
-                        ? OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token"))
-                        : OAuth2TokenValidatorResult.success()));
+
+        // 2. 保留框架默认时间校验（允许 60 秒时钟偏差），并要求前台受众、有效期和合法用户 ID。
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                JwtValidators.createDefaultWithIssuer(issuer),
+                new JwtClaimValidator<List<String>>(JwtClaimNames.AUD, audiences -> audiences != null && audiences.contains(audience)),
+                new JwtClaimValidator<Instant>(JwtClaimNames.EXP, Objects::nonNull),
+                new JwtClaimValidator<Instant>(JwtClaimNames.IAT, Objects::nonNull),
+                new JwtClaimValidator<String>(JwtClaimNames.SUB, SecurityConfig::isPositiveUserId)));
         return decoder;
     }
 
-    /**
-     * 解析JWT密钥
-     * 按优先级从配置属性、环境变量、系统属性中获取JWT密钥，如果都未配置则使用默认密钥
-     *
-     * @param jwtSecretProperty JWT密钥配置属性
-     * @return 解析后的密钥
-     */
-    private String resolveSecret(String jwtSecretProperty) {
-        if (StringUtils.hasText(jwtSecretProperty)) {
-            return jwtSecretProperty.trim();
+    /** 当前用户 ID 必须是数据库使用的正整数 Long。 */
+    private static boolean isPositiveUserId(String subject) {
+        try {
+            long userId = Long.parseLong(subject);
+            return userId > 0 && Long.toString(userId).equals(subject);
+        } catch (NumberFormatException exception) {
+            return false;
         }
-        String env = System.getenv("JWT_SECRET");
-        if (StringUtils.hasText(env)) {
-            return env.trim();
-        }
-        String prop = System.getProperty("jwt.secret");
-        if (StringUtils.hasText(prop)) {
-            return prop.trim();
-        }
-        return DEFAULT_SECRET;
     }
 }

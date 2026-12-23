@@ -23,7 +23,7 @@ public class AiController {
     }
 
     @PostMapping("/chat")
-    @Operation(summary = "智能问答", description = "游客可用；登录后会记录 userId，便于运营分析")
+    @Operation(summary = "智能问答", description = "需登录；记录 userId，便于运营分析")
     public Map<String, Object> chat(
             @RequestHeader(value = "X-User-Id", required = false) String userIdHeader,
             @RequestHeader(value = "Authorization", required = false) String authorization,

@@ -1,7 +1,6 @@
 package com.swordshield.user;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.swordshield.common.JwtUtil;
 import org.springframework.dao.DataAccessResourceFailureException;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import com.swordshield.user.domain.User;
@@ -22,7 +21,7 @@ import java.util.Optional;
 
 public class UserServiceTest {
     @Test
-    void testRegisterAndLogin() {
+    void testRegisterAndLogin() throws Exception {
         UserRepository repo = Mockito.mock(UserRepository.class);
         LoginSecurityService loginSecurityService = Mockito.mock(LoginSecurityService.class);
         Mockito.when(repo.findByUsername("alice")).thenReturn(Optional.empty());
@@ -32,10 +31,14 @@ public class UserServiceTest {
             return saved;
         });
 
-        UserService service = new UserService(repo, loginSecurityService);
+        UserService service = new UserService(repo, loginSecurityService, TestJwtKeys.accessTokens());
         var created = service.register("alice", "p@ss", "127.0.0.1");
         Assertions.assertEquals("1", created.user().userId());
-        Assertions.assertEquals("1", JwtUtil.parseSubject(created.accessToken()));
+        var jwt = TestJwtKeys.decoder().decode(created.accessToken());
+        Assertions.assertEquals("1", jwt.getSubject());
+        Assertions.assertEquals("sword-shield-identity", jwt.getClaimAsString("iss"));
+        Assertions.assertEquals(java.util.List.of("sword-shield-portal-api"), jwt.getAudience());
+        Assertions.assertEquals(600, java.time.Duration.between(jwt.getIssuedAt(), jwt.getExpiresAt()).getSeconds());
 
         User u = new User();
         u.setId(1L);
@@ -45,7 +48,7 @@ public class UserServiceTest {
         Mockito.when(repo.findByUsername("alice")).thenReturn(Optional.of(u));
 
         String token = service.login("alice", "p@ss", "127.0.0.1").accessToken();
-        String sub = JwtUtil.parseSubject(token);
+        String sub = TestJwtKeys.decoder().decode(token).getSubject();
         Assertions.assertEquals("1", sub);
     }
 
@@ -59,7 +62,7 @@ public class UserServiceTest {
             user.setId(42L);
             return user;
         });
-        UserService service = new UserService(users, Mockito.mock(LoginSecurityService.class));
+        UserService service = new UserService(users, Mockito.mock(LoginSecurityService.class), TestJwtKeys.accessTokens());
         var mvc = MockMvcBuilders.standaloneSetup(new UserController(service))
                 .addFilters(new TraceIdFilter())
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
@@ -119,7 +122,7 @@ public class UserServiceTest {
     void disabledAccountAndUnavailableLoginProtection() {
         UserRepository repo = Mockito.mock(UserRepository.class);
         LoginSecurityService protection = Mockito.mock(LoginSecurityService.class);
-        UserService service = new UserService(repo, protection);
+        UserService service = new UserService(repo, protection, Mockito.mock(com.swordshield.user.service.AccessTokenService.class));
         var portal = LoginSecurityService.AccountType.PORTAL;
 
         Mockito.doThrow(new org.springframework.data.redis.RedisConnectionFailureException("Redis unavailable"))
