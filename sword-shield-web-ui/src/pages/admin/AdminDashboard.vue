@@ -77,11 +77,12 @@
  * - Identity 确认退出后跳转回 `/admin/login`。
  */
 import { computed } from 'vue'
-import adminApi, { adminSession } from '../../adminApi'
+import { adminErrorMessage, useAdminAuthStore } from '@/features/admin-auth/store'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import Icon from '../../components/ui/Icon.vue'
 
+const auth = useAdminAuthStore()
 const router = useRouter()
 const route = useRoute()
 
@@ -136,12 +137,11 @@ async function logout() {
 
   // Identity 确认销毁会话后，再清除页面中的管理员身份。
   try {
-    await adminApi.post('/admin/auth/logout')
-    adminSession.value = null
+    await auth.logout()
     ElMessage.success('已退出登录')
     router.push('/admin/login')
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '退出失败，请稍后重试')
+    ElMessage.error(adminErrorMessage(error, '退出失败，请稍后重试'))
   }
 }
 </script>

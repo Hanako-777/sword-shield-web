@@ -280,7 +280,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 管理员登录 */
+        /**
+         * 管理员登录
+         * @description 登录成功创建新的管理员会话；如当前浏览器已有管理员会话则销毁该会话。会话空闲八小时过期。
+         */
         post: {
             parameters: {
                 query?: never;
@@ -329,7 +332,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 恢复管理员身份和 CSRF Token */
+        /**
+         * 恢复管理员身份和 CSRF Token
+         * @description 使用已有会话，读取成功时更新空闲期限，管理员账号状态实时查询。
+         */
         get: {
             parameters: {
                 query?: never;

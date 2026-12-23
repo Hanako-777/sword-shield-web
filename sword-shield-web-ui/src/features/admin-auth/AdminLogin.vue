@@ -61,10 +61,12 @@
  */
 import { reactive, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import adminApi, { adminSession, type AdminSession } from '../../adminApi'
+import { adminErrorMessage, useAdminAuthStore } from './store'
+import { adminRedirect } from './navigation'
 import { ElMessage } from 'element-plus'
 import Icon from '@/components/ui/Icon.vue'
 
+const auth = useAdminAuthStore()
 const router = useRouter()
 const route = useRoute()
 const form = reactive({ username: '', password: '' })
@@ -78,18 +80,11 @@ async function login() {
 
   loading.value = true
   try {
-    const { data } = await adminApi.post<AdminSession>('/admin/auth/login', form)
-    adminSession.value = data
+    await auth.login(form)
     ElMessage.success('登录成功')
-    // 只恢复已注册的后台页面，避免跳到空白页或返回登录页。
-    const rawRedirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
-    const target = rawRedirect.startsWith('/admin/') ? router.resolve(rawRedirect).matched.at(-1) : undefined
-    const redirect = target?.path.startsWith('/admin/') && target.path !== '/admin/login'
-      ? rawRedirect
-      : '/admin/dashboard'
-    router.push(redirect)
+    await router.push(adminRedirect(router, route.query.redirect))
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '登录失败，请稍后重试')
+    ElMessage.error(adminErrorMessage(error, '登录失败，请稍后重试'))
   } finally {
     loading.value = false
   }
@@ -103,7 +98,7 @@ async function login() {
   align-items: center;
   justify-content: center;
   padding: 32px 16px;
-  background: #f6f8fa;
+  background: var(--ss-bg-soft);
 }
 
 .auth-card.admin-auth-card {
@@ -111,9 +106,9 @@ async function login() {
   max-width: 440px;
   padding: 32px 32px 28px;
   border-radius: 8px;
-  background: #ffffff;
-  border: 1px solid #d8e0e5;
-  box-shadow: 0 4px 16px rgba(11, 37, 69, 0.06);
+  background: var(--ss-bg);
+  border: 1px solid var(--ss-line-strong);
+  box-shadow: var(--ss-shadow-pop);
 }
 
 .auth-header {
@@ -129,26 +124,26 @@ async function login() {
 
 .auth-switch {
   font-size: 13px;
-  color: #506273;
+  color: var(--ss-muted);
   text-decoration: none;
   white-space: nowrap;
 }
 
 .auth-switch:hover {
-  color: #0b2545;
+  color: var(--ss-navy);
   text-decoration: underline;
 }
 
 .auth-title {
   font-size: 22px;
   font-weight: 700;
-  color: #0b2545;
+  color: var(--ss-navy);
 }
 
 .auth-subtitle {
   margin-top: 6px;
   font-size: 13px;
-  color: #506273;
+  color: var(--ss-muted);
 }
 
 .auth-form {
@@ -157,14 +152,14 @@ async function login() {
 
 .admin-auth-button {
   width: 100%;
-  background: #0b2545;
-  border-color: #0b2545;
+  background: var(--ss-navy);
+  border-color: var(--ss-navy);
   font-size: 15px;
   font-weight: 600;
 }
 
 .admin-auth-button:hover {
-  background: #183a63;
-  border-color: #183a63;
+  background: var(--ss-navy-hover);
+  border-color: var(--ss-navy-hover);
 }
 </style>

@@ -320,6 +320,14 @@ mvn -pl sword-shield-identity -am test "-Dlogin.test.redis.port=16380"
 
 未提供测试 Redis 端口时，Maven 跳过该项集成测试。
 
+`AdminSessionHttpTest` 使用真实 HTTP、Redis 与 MySQL 验证管理员会话，需准备独立测试库 `sword_shield` 和独立 Redis。例如：
+
+```powershell
+mvn -pl sword-shield-identity -am test "-Dlogin.test.redis.port=16380" "-Dsession.test.mysql.port=13307" "-Dsession.test.mysql.password=测试数据库密码"
+```
+
+未提供测试 MySQL 端口时跳过管理员会话集成测试。
+
 ## 排错（Troubleshooting）
 ### Nacos 未发现实例 / 网关路由 404
 - 确认 Nacos 已启动：`http://localhost:8848/nacos/v1/console/health/liveness`

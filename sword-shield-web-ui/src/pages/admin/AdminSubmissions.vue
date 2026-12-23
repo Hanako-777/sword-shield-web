@@ -124,7 +124,7 @@
  */
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import adminApi from '../../adminApi'
+import { adminApi } from '@/features/admin-auth/api'
 
 type Submission = {
   /** 投稿文章 ID。 */

@@ -72,6 +72,8 @@ public class TraceIdFilter extends OncePerRequestFilter {
         }
         // 将traceId设置到响应头中
         response.setHeader(TraceUtils.TRACE_ID_HEADER, traceId);
+        // Servlet 容器会在过滤器退出后执行 /error，保留同一请求的追踪号。
+        request.setAttribute(TraceUtils.TRACE_ID_HEADER, traceId);
         try {
             // 执行过滤器链
             filterChain.doFilter(requestToUse, response);

@@ -4,7 +4,7 @@
 - **表单校验**：返 `400 VALIDATION_FAILED`，顶层 `message` 放第一条提示，`errors` 为扁平 `Map<String, String>`；禁止再引入 `FieldIssue` 或 `REQUIRED/INVALID` 分类。
 - **错误码准入**：只弹提示的一律复用通用大类码（如 409 `CONFLICT`、422 `UNPROCESSABLE_ENTITY`），只有程序要写 `if` 分支才新增专属码。
 - **内部 Dubbo RPC**：统一返 `RpcResult<T>`（`sword-shield-api`），由 `RpcExceptionFilter` 自动收口，消费方用 `RpcResults.unwrap/checkError` 拆箱。
-- **核心入口**：契约以 `openapi/openapi.yaml`、`openapi/internal.yaml` 为唯一真源；后端公共异常在 `sword-shield-common`（`ApiErrorResponse`、`ErrorCode`、`BusinessException`、`GlobalExceptionHandler`），网关在 `GatewayErrorWebExceptionHandler`，前端在 `sword-shield-web-ui/src/http.ts`。
+- **核心入口**：契约以 `openapi/openapi.yaml`、`openapi/internal.yaml` 为唯一真源；后端公共异常在 `sword-shield-common`（`ApiErrorResponse`、`ErrorCode`、`BusinessException`、`GlobalExceptionHandler`、`ServletApiErrorAttributes`），网关在 `GatewayErrorWebExceptionHandler`，前端在 `sword-shield-web-ui/src/http.ts`。
 - **禁止模仿旧写法**：现有业务 Service 里残留的旧 `BAD_REQUEST` 写法均属历史遗留，新增或改写业务时不得模仿。
 
 # 前端最小新规范约定（`sword-shield-web-ui`，新增与重构模块必须遵守）
@@ -18,7 +18,7 @@
 ## 前端渐进演进备忘（随业务碰到再顺手补，具体方案届时再细化）
 
 - **ESLint 增量卡口**：`eslint.config.mjs` 目前仅严格检查 `src/features/**`、`src/utils/**` 与核心底座，历史页面暂在 `ignores` 中；老模块迁入 `features/` 后自动纳管。
-- **Pinia 状态管理**：已拍板选用 Pinia（Setup Store 语法），待登录「阶段 7」迁内存 AT 时顺手引入，统一替代 `localStorage` + `window` 事件广播。
+- **Pinia 状态管理**：管理员认证已在阶段 2 使用 Pinia（Setup Store 语法），用户端登录阶段 7 迁内存 AT 时使用 Pinia，替代 `localStorage` + `window` 事件广播。
 - **核心纯逻辑单测（Vitest）**：不做组件单测；待遇到 SSE 拆包、并发 401 刷新等难手工复现的纯 TS 逻辑时顺手补 Vitest。
 - **后台菜单改路由 `meta` 驱动**：待新后台模块（如客服后台页）挂入 `AdminDashboard.vue` 时顺手收口，替代路径 `if` 硬编码。
 - **`App.vue` 拆 `PortalLayout.vue`**：待登录阶段 7 改导航登录态或客服悬浮窗替换 `AiAssistant.vue` 时顺手拆分，让 `App.vue` 只留 `<router-view />`。

@@ -121,11 +121,13 @@
  * - GET `/admin/activities`
  */
 import { computed, ref, onMounted } from 'vue'
-import adminApi, { adminSession } from '../../adminApi'
+import { adminApi } from '@/features/admin-auth/api'
+import { useAdminAuthStore } from '@/features/admin-auth/store'
 import Icon from '../../components/ui/Icon.vue'
 
-const adminUsername = computed(() => adminSession.value?.admin.username || '')
-const adminNickname = computed(() => adminSession.value?.admin.nickname || '')
+const auth = useAdminAuthStore()
+const adminUsername = computed(() => auth.session?.admin.username || '')
+const adminNickname = computed(() => auth.session?.admin.nickname || '')
 
 const stats = ref({
   totalActivities: 0,

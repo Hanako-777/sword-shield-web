@@ -152,7 +152,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import Icon from '../../components/ui/Icon.vue'
-import adminApi from '../../adminApi'
+import { adminApi } from '@/features/admin-auth/api'
 
 type Article = {
   /** 文章 ID（编辑/删除时存在）。 */

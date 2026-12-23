@@ -1,12 +1,26 @@
 server:
   port: 8101
   forward-headers-strategy: native
+  servlet:
+    session:
+      timeout: 8h
+      cookie:
+        name: admin_session
+        path: /api
+        http-only: true
+        same-site: lax
 spring:
   config:
     import: "classpath:common.yml,classpath:observability.yml,classpath:dubbo.yml"
   
   application:
     name: sword-shield-identity
+  session:
+    servlet:
+      # 错误分派只负责返回错误，避免再次进入 Redis 会话读取流程。
+      filter-dispatcher-types: [request, async]
+    redis:
+      namespace: auth:admin
 springdoc:
   api-docs:
     path: /api/user/v3/api-docs

@@ -136,7 +136,7 @@
  * - DELETE `/admin/activities/:id`
  */
 import { ref, onMounted } from 'vue'
-import adminApi from '../../adminApi'
+import { adminApi } from '@/features/admin-auth/api'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import Icon from '../../components/ui/Icon.vue'
 

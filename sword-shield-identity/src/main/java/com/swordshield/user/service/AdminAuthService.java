@@ -1,212 +1,54 @@
 package com.swordshield.user.service;
 
-import com.swordshield.common.ErrorCode;
 import com.swordshield.common.BusinessException;
-
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.swordshield.common.ErrorCode;
 import com.swordshield.user.domain.AdminUser;
 import com.swordshield.user.repository.AdminUserRepository;
 import com.swordshield.user.service.LoginSecurityService.AccountType;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.util.StringUtils;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.SecureRandom;
-import java.time.Duration;
-import java.util.*;
-
-/**
- * 后台管理员鉴权与 Redis Session 管理服务。
- *
- * <p>核心防护：
- * <ul>
- *   <li>管理员会话存储在 Redis（8 小时滑动过期），校验发现账号禁用或退出时删除当前会话；</li>
- *   <li>服务端绑定随机 CSRF Token（Synchronizer Token 模式），状态变更请求强制比对；</li>
- * </ul>
- */
+/** 管理员账号认证与实时账号状态检查。 */
 @Service
 public class AdminAuthService {
-    private static final Logger log = LoggerFactory.getLogger(AdminAuthService.class);
-
-    public static final String ADMIN_SESSION_COOKIE = "admin_session";
-    private static final String SESSION_KEY_PREFIX = "ss:admin:session:";
-    private static final Duration SESSION_TTL = Duration.ofHours(8);
-    private static final Set<String> SAFE_HTTP_METHODS = Set.of("GET", "HEAD", "OPTIONS", "TRACE");
-
     private final AdminUserRepository adminUserRepo;
     private final LoginSecurityService loginSecurityService;
-    private final StringRedisTemplate redis;
-    private final ObjectMapper objectMapper;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
-    private final SecureRandom secureRandom = new SecureRandom();
 
-    public AdminAuthService(
-            AdminUserRepository adminUserRepo,
-            LoginSecurityService loginSecurityService,
-            StringRedisTemplate redis,
-            ObjectMapper objectMapper) {
+    public AdminAuthService(AdminUserRepository adminUserRepo, LoginSecurityService loginSecurityService) {
         this.adminUserRepo = adminUserRepo;
         this.loginSecurityService = loginSecurityService;
-        this.redis = redis;
-        this.objectMapper = objectMapper;
     }
 
-    /** 校验登录凭证与账号状态，成功后创建管理员会话。 */
-    public AdminLoginResult login(String username, String password, String clientIp) {
+    /** 核对登录凭证和账号状态，成功返回本次读取的管理员。 */
+    public AdminUser authenticate(String username, String password, String clientIp) {
         // 1. 执行管理端 IP 限流和账号锁定检查。
         loginSecurityService.beforeLogin(AccountType.ADMIN, username, clientIp);
 
-        // 2. 核对管理员账号与密码；仅在凭证错误时计入失败次数。
+        // 2. 核对账号密码；只对凭证错误累计失败次数。
         AdminUser admin = adminUserRepo.findByUsername(username).orElse(null);
         if (admin == null || !encoder.matches(password, admin.getPasswordHash())) {
             loginSecurityService.recordFailure(AccountType.ADMIN, username);
             throw new BusinessException(ErrorCode.UNAUTHORIZED, "用户名或密码错误");
         }
 
-        // 3. 确认账号仍处于启用状态，再创建会话并清除失败计数。
-        // 账号已禁用属于状态拒绝而非密码猜解，不计入登录失败锁定。
-        if (admin.getStatus() == null || admin.getStatus() != 1) {
-            throw new BusinessException(ErrorCode.ACCOUNT_DISABLED);
-        }
-
+        // 3. 凭证正确后检查账号状态，正常登录清除失败记录。
+        requireEnabled(admin);
         loginSecurityService.clearFailures(AccountType.ADMIN, username);
-        String sessionId = randomHex(32);
-        String csrfToken = randomHex(32);
-        saveSession(sessionId, admin.getId(), csrfToken);
-
-        return new AdminLoginResult(sessionId, csrfToken, toProfile(admin, csrfToken));
+        return admin;
     }
 
-    /**
-     * 校验管理员会话并滑动续期。
-     *
-     * @param sessionId   Cookie 中的 admin_session
-     * @param httpMethod  原始 HTTP 请求方法
-     * @param csrfHeader  请求头中的 X-CSRF-Token
-     * @param enforceCsrf 是否对写操作强制校验 CSRF Token
-     */
-    public AdminProfile validateSession(String sessionId,
-                                               String httpMethod,
-                                               String csrfHeader,
-                                               boolean enforceCsrf) {
-        boolean writeRequest = isWriteMethod(httpMethod);
-        if (!StringUtils.hasText(sessionId)) {
-            throw new BusinessException(ErrorCode.ADMIN_SESSION_INVALID);
-        }
+    /** 按会话中的稳定管理员 ID 查询账号，确保每次鉴权使用当前状态。 */
+    public AdminUser currentAdmin(Long adminId) {
+        AdminUser admin = adminUserRepo.findById(adminId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.ADMIN_SESSION_INVALID));
+        requireEnabled(admin);
+        return admin;
+    }
 
-        SessionRecord record = readSession(sessionId);
-        if (record == null) {
-            throw new BusinessException(ErrorCode.ADMIN_SESSION_INVALID);
-        }
-
-        if (enforceCsrf && writeRequest) {
-            if (!constantTimeEquals(record.csrfToken(), csrfHeader)) {
-                throw new BusinessException(ErrorCode.CSRF_INVALID);
-            }
-        }
-
-        AdminUser admin = adminUserRepo.findById(record.adminId())
-                .orElseThrow(() -> {
-                    redis.delete(sessionKey(sessionId));
-                    return new BusinessException(ErrorCode.ADMIN_SESSION_INVALID);
-                });
-
+    private static void requireEnabled(AdminUser admin) {
         if (admin.getStatus() == null || admin.getStatus() != 1) {
-            // 账号重新启用后，未触发禁用校验的设备可以继续使用未到期的会话。
-            redis.delete(sessionKey(sessionId));
             throw new BusinessException(ErrorCode.ACCOUNT_DISABLED);
         }
-
-        redis.expire(sessionKey(sessionId), SESSION_TTL);
-        return toProfile(admin, record.csrfToken());
     }
-
-    /**
-     * 管理员退出登录。
-     * 若当前会话有效则强制校验 CSRF Token（防跨站强制登出）；
-     * 若会话本来就不存在或已过期则幂等成功。
-     */
-    public void logout(String sessionId, String csrfHeader) {
-        if (!StringUtils.hasText(sessionId)) {
-            return;
-        }
-        SessionRecord record = readSession(sessionId);
-        if (record == null) {
-            return;
-        }
-        if (!constantTimeEquals(record.csrfToken(), csrfHeader)) {
-            throw new BusinessException(ErrorCode.CSRF_INVALID);
-        }
-        redis.delete(sessionKey(sessionId));
-    }
-
-    private void saveSession(String sessionId, Long adminId, String csrfToken) {
-        try {
-            String json = objectMapper.writeValueAsString(new SessionRecord(adminId, csrfToken));
-            redis.opsForValue().set(sessionKey(sessionId), json, SESSION_TTL);
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
-            throw new IllegalStateException("写入管理员会话失败", e);
-        }
-    }
-
-    private SessionRecord readSession(String sessionId) {
-        String raw = redis.opsForValue().get(sessionKey(sessionId));
-        if (!StringUtils.hasText(raw)) {
-            return null;
-        }
-        try {
-            SessionRecord record = objectMapper.readValue(raw, SessionRecord.class);
-            if (record == null || record.adminId() == null || !StringUtils.hasText(record.csrfToken())) {
-                return null;
-            }
-            return record;
-        } catch (Exception e) {
-            log.warn("管理员会话内容无法解析");
-            return null;
-        }
-    }
-
-    /** 从当前管理员记录构建会话摘要。 */
-    private AdminProfile toProfile(AdminUser admin, String csrfToken) {
-        String nickname = admin.getNickname() != null ? admin.getNickname() : admin.getUsername();
-        return new AdminProfile(admin.getId().toString(), admin.getUsername(), nickname, List.of("ADMIN"), csrfToken);
-    }
-
-    public record AdminProfile(String adminId, String username, String nickname, List<String> roles, String csrfToken) {}
-
-    private boolean isWriteMethod(String method) {
-        if (!StringUtils.hasText(method)) {
-            return false;
-        }
-        return !SAFE_HTTP_METHODS.contains(method.trim().toUpperCase(Locale.ROOT));
-    }
-
-    private boolean constantTimeEquals(String expected, String actual) {
-        if (!StringUtils.hasText(expected) || !StringUtils.hasText(actual)) {
-            return false;
-        }
-        return MessageDigest.isEqual(
-                expected.getBytes(StandardCharsets.UTF_8),
-                actual.getBytes(StandardCharsets.UTF_8)
-        );
-    }
-
-    private String randomHex(int numBytes) {
-        byte[] bytes = new byte[numBytes];
-        secureRandom.nextBytes(bytes);
-        return HexFormat.of().formatHex(bytes);
-    }
-
-    private static String sessionKey(String sessionId) {
-        return SESSION_KEY_PREFIX + sessionId;
-    }
-
-    public record SessionRecord(Long adminId, String csrfToken) {}
-
-    public record AdminLoginResult(String sessionId, String csrfToken, AdminProfile profile) {}
 }

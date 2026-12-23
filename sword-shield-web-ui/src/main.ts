@@ -8,6 +8,7 @@
 import axios from 'axios'
 import ElementPlus, { ElMessage } from 'element-plus'
 import { createApp } from 'vue'
+import { createPinia } from 'pinia'
 import App from './App.vue'
 import router from './router'
 import '@fontsource-variable/inter'
@@ -49,6 +50,7 @@ window.addEventListener('unhandledrejection', (event) => {
   notifyGlobalError('操作执行异常，请稍后重试')
 })
 
+app.use(createPinia())
 app.use(router)
 app.use(ElementPlus)
 app.mount('#app')

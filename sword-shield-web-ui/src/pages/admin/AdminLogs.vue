@@ -484,7 +484,7 @@
 import { onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import Icon from '../../components/ui/Icon.vue'
-import adminApi from '../../adminApi'
+import { adminApi } from '@/features/admin-auth/api'
 
 type ServiceMeta = {
   name: string

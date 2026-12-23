@@ -111,7 +111,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import Icon from '../../components/ui/Icon.vue'
-import adminApi from '../../adminApi'
+import { adminApi } from '@/features/admin-auth/api'
 
 const form = reactive({
   title: '',

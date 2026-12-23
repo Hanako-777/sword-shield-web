@@ -1,9 +1,7 @@
 import { ElMessage } from 'element-plus'
 import { createRouter, createWebHistory } from 'vue-router'
-import adminApi, { adminSession } from './adminApi'
-import { ErrorCode } from './generated/openapi'
-import { ApiError } from './http'
-import type { AdminSession } from './adminApi'
+import { adminApi } from '@/features/admin-auth/api'
+import { adminErrorMessage, adminSessionEnded, useAdminAuthStore } from '@/features/admin-auth/store'
 
 /**
  * 前端路由与鉴权守卫。
@@ -34,7 +32,8 @@ const routes = [
   { path: '/payment', component: () => import('./pages/Payment.vue'), meta: { public: true } },
   { path: '/submissions', component: () => import('./pages/UserSubmissions.vue') },
   { path: '/submit', component: () => import('./pages/UGCSubmit.vue') },
-  { path: '/admin/login', component: () => import('./pages/admin/AdminLogin.vue') },
+  { path: '/admin/login', component: () => import('@/features/admin-auth/AdminLogin.vue') },
+  { path: '/admin/recover', component: () => import('@/features/admin-auth/AdminRecovery.vue') },
   {
     path: '/admin/dashboard',
     component: () => import('./pages/admin/AdminDashboard.vue'),
@@ -102,36 +101,31 @@ function adminLoginRoute(redirect: string) {
   return { path: '/admin/login', query: { redirect } }
 }
 
-/** 普通 403 和网络异常都不应清除后台身份。 */
-function adminSessionEnded(error: unknown) {
-  return error instanceof ApiError && (error.code === ErrorCode.ADMIN_SESSION_INVALID
-    || error.code === ErrorCode.ACCOUNT_DISABLED)
-}
-
 adminApi.interceptors.response.use(undefined, (error: unknown) => {
-  if (adminSessionEnded(error) && adminSession.value) {
-    adminSession.value = null
-    const current = router.currentRoute.value
-    if (current.path.startsWith('/admin/') && current.path !== '/admin/login') {
-      void router.replace(adminLoginRoute(current.fullPath))
-    }
+  const auth = useAdminAuthStore()
+  const current = router.currentRoute.value
+  if (adminSessionEnded(error) && auth.session && current.path.startsWith('/admin/')
+      && current.path !== '/admin/login' && current.path !== '/admin/recover') {
+    auth.clearSession()
+    void router.replace(adminLoginRoute(current.fullPath))
   }
   throw error
 })
 
 router.beforeEach(async (to) => {
   if (to.path === '/admin' || to.path.startsWith('/admin/')) {
-    if (to.path === '/admin/login' || adminSession.value) return
+    const auth = useAdminAuthStore()
+    if (to.path === '/admin/login' || to.path === '/admin/recover' || auth.session) return
 
-    // 刷新或打开后台深链接时，使用浏览器携带的会话 Cookie 恢复身份。
+    // 刷新或打开后台深链接时，使用浏览器已有的 Cookie 恢复身份。
     try {
-      const { data } = await adminApi.get<AdminSession>('/admin/auth/me')
-      adminSession.value = data
+      await auth.restore()
       return
     } catch (error) {
       if (adminSessionEnded(error)) return adminLoginRoute(to.fullPath)
-      ElMessage.error(error instanceof ApiError ? error.message : '无法恢复后台登录，请稍后重试')
-      return false
+      // 服务器故障时给用户保留重试入口，而不是取消首屏导航。
+      auth.recoveryError = adminErrorMessage(error, '无法恢复后台登录，请稍后重试')
+      return { path: '/admin/recover', query: { redirect: to.fullPath } }
     }
   }
 

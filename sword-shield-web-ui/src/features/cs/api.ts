@@ -1,5 +1,5 @@
 import api, { getAccessToken } from '@/api'
-import adminApi from '@/adminApi'
+import { adminApi } from '@/features/admin-auth/api'
 import { ApiError, toApiError } from '@/http'
 import type {
   CsDocumentPreviewUrl,

@@ -2,6 +2,7 @@ package com.swordshield.user;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration;
 import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 import org.springframework.context.annotation.ComponentScan;
 
@@ -14,7 +15,7 @@ import org.springframework.context.annotation.ComponentScan;
  *   <li>{@code com.swordshield.user.dto}：HTTP 接口层 DTO（请求/响应）。</li>
  * </ul>
  */
-@SpringBootApplication
+@SpringBootApplication(exclude = UserDetailsServiceAutoConfiguration.class)
 @EnableDiscoveryClient
 @ComponentScan(basePackages = {"com.swordshield.user", "com.swordshield.common"})
 public class UserApplication {
