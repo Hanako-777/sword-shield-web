@@ -311,6 +311,9 @@
  */
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick, type ComponentPublicInstance } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { logoutUser } from '@/features/user-auth/api'
+import { ApiError } from '@/http'
 import AiAssistant from './components/AiAssistant.vue'
 import Icon from './components/ui/Icon.vue'
 import {
@@ -695,7 +698,17 @@ function onKeydown(e: KeyboardEvent) {
   }
 }
 
-function logout() {
+async function logout() {
+  // 后端确认撤销刷新会话后才清除当前登录状态。
+  try {
+    await logoutUser()
+  } catch (error) {
+    const message = error instanceof ApiError ? error.message : '退出登录失败，请稍后重试'
+    ElMessage.error(error instanceof ApiError && error.status && error.status >= 500 && error.traceId
+      ? `${message}（TraceId: ${error.traceId}）`
+      : message)
+    return
+  }
   localStorage.removeItem('token')
   localStorage.removeItem('userId')
   localStorage.removeItem('username')
@@ -705,7 +718,7 @@ function logout() {
   token.value = ''
   drawerOpen.value = false
   closeAllPanels()
-  router.push('/login')
+  router.push('/')
 }
 
 onMounted(() => {

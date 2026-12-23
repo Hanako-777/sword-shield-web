@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: 西湖论剑 · 增强版浏览器 API
   version: 1.0.0
-  description: 浏览器 /api 写请求统一检查 Origin，缺失时检查 Referer（模拟支付回调除外）。登录保护使用 Redis。用户刷新与退出为后续契约，尚未开通。业务接口按当前控制器声明描述，动态 Map 的字段由各业务模块维护。
+  description: 浏览器 /api 写请求统一检查 Origin，缺失时检查 Referer（模拟支付回调除外）。登录保护使用 Redis。用户登录、注册与退出已开通刷新会话；刷新接口将在阶段 6 开通。业务接口按当前控制器声明描述，动态 Map 的字段由各业务模块维护。
 paths:
   /api/user/auth/register:
     post:
@@ -20,8 +20,7 @@ paths:
             Set-Cookie:
               schema:
                 type: string
-              description: refresh_token; Path=/api/user/auth; HttpOnly; SameSite=Lax，HTTPS 加 Secure。用户 RT 在阶段 5～6
-                启用，刷新仅在轮换或恢复时写 Cookie。
+              description: refresh_token; Path=/api/user/auth; HttpOnly; SameSite=Lax，HTTPS 加 Secure，Max-Age 为七天空闲有效期。
             Cache-Control:
               schema:
                 type: string
@@ -63,8 +62,7 @@ paths:
             Set-Cookie:
               schema:
                 type: string
-              description: refresh_token; Path=/api/user/auth; HttpOnly; SameSite=Lax，HTTPS 加 Secure。用户 RT 在阶段 5～6
-                启用，刷新仅在轮换或恢复时写 Cookie。
+              description: refresh_token; Path=/api/user/auth; HttpOnly; SameSite=Lax，HTTPS 加 Secure，Max-Age 为七天空闲有效期。
             Cache-Control:
               schema:
                 type: string
@@ -93,12 +91,12 @@ paths:
               $ref: '#/components/schemas/LoginRequest'
   /api/user/auth/refresh:
     post:
-      summary: 刷新凭证，阶段 5～6 开通
+      summary: 刷新凭证，阶段 6 开通
       security:
       - userRefresh: []
       responses:
         '200':
-          description: 刷新凭证，阶段 5～6 开通
+          description: 刷新凭证，阶段 6 开通
           headers:
             X-Trace-Id:
               description: 与请求日志关联的追踪 ID
@@ -107,8 +105,7 @@ paths:
             Set-Cookie:
               schema:
                 type: string
-              description: refresh_token; Path=/api/user/auth; HttpOnly; SameSite=Lax，HTTPS 加 Secure。用户 RT 在阶段 5～6
-                启用，刷新仅在轮换或恢复时写 Cookie。
+              description: refresh_token; Path=/api/user/auth; HttpOnly; SameSite=Lax，HTTPS 加 Secure。仅在轮换或恢复时写 Cookie，Max-Age 为会话剩余有效期。
             Cache-Control:
               schema:
                 type: string
@@ -125,16 +122,16 @@ paths:
           $ref: '#/components/responses/Http500'
         '503':
           $ref: '#/components/responses/Http503'
-      x-implementation-stage: 5-6
+      x-implementation-stage: 6
   /api/user/auth/logout:
     post:
-      summary: 撤销当前刷新会话，阶段 5 开通
+      summary: 撤销当前刷新会话
       security:
       - userRefresh: []
       - {}
       responses:
         '204':
-          description: 撤销当前刷新会话，阶段 5 开通
+          description: 撤销当前刷新会话
           headers:
             X-Trace-Id:
               description: 与请求日志关联的追踪 ID
@@ -151,7 +148,6 @@ paths:
         '503':
           $ref: '#/components/responses/Http503'
       description: 有效会话按规则校验凭证。已失效时重复退出仍清 Cookie，返回 204。
-      x-implementation-stage: 5-6
   /api/user/profile:
     get:
       summary: 取得当前用户资料
@@ -2186,7 +2182,6 @@ components:
       - UNAUTHORIZED
       - ACCESS_TOKEN_INVALID
       - REFRESH_TOKEN_INVALID
-      - REFRESH_TOKEN_REUSED
       - ADMIN_SESSION_INVALID
       - FORBIDDEN
       - ACCOUNT_DISABLED
@@ -2211,8 +2206,6 @@ components:
         ACCESS_TOKEN_INVALID 401 访问令牌无效
 
         REFRESH_TOKEN_INVALID 401 刷新凭证无效或已过期
-
-        REFRESH_TOKEN_REUSED 401 刷新凭证已被使用
 
         ADMIN_SESSION_INVALID 401 管理员会话已失效
 
@@ -2900,7 +2893,7 @@ components:
           schema:
             $ref: '#/components/schemas/ApiErrorResponse'
     Http401:
-      description: UNAUTHORIZED、ACCESS_TOKEN_INVALID（Gateway 在转发前拒绝无效或过期的 AT）、REFRESH_TOKEN_INVALID、REFRESH_TOKEN_REUSED、ADMIN_SESSION_INVALID
+      description: UNAUTHORIZED、ACCESS_TOKEN_INVALID（Gateway 在转发前拒绝无效或过期的 AT）、REFRESH_TOKEN_INVALID、ADMIN_SESSION_INVALID
       headers:
         WWW-Authenticate:
           description: 前台 Bearer 认证失败时返回 Bearer 或 Bearer error="invalid_token"。

@@ -28,26 +28,29 @@ public class UserService {
     private final UserRepository repo;
     private final LoginSecurityService loginSecurityService;
     private final AccessTokenService accessTokenService;
+    private final RefreshSessionService refreshSessionService;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
 
-    public UserService(UserRepository repo, LoginSecurityService loginSecurityService, AccessTokenService accessTokenService) {
+    public UserService(UserRepository repo, LoginSecurityService loginSecurityService, AccessTokenService accessTokenService,
+                       RefreshSessionService refreshSessionService) {
         this.repo = repo;
         this.loginSecurityService = loginSecurityService;
         this.accessTokenService = accessTokenService;
+        this.refreshSessionService = refreshSessionService;
     }
 
     /** 用户名唯一索引名称，与数据库表 user 的 uk_username 保持一致。 */
     private static final String USERNAME_UNIQUE_CONSTRAINT = "uk_username";
 
     /**
-     * 注册新用户并直接签发访问令牌与用户摘要。
+     * 注册新用户并建立登录会话。
      *
      * @param username        用户名（入口已校验非空白）
      * @param password        明文密码（入口已校验非空白）
      * @param clientIp 经过可信代理转发的客户端 IP
-     * @return 新建用户的访问令牌与导航栏摘要
+     * @return 新建用户的登录响应及刷新凭证
      */
-    public LoginResponse register(String username, String password, String clientIp) {
+    public LoginResult register(String username, String password, String clientIp) {
         // 1. 注册和用户登录共享 IP 限额，再检查用户名是否已存在。
         loginSecurityService.checkIpRate(AccountType.PORTAL, clientIp);
         repo.findByUsername(username).ifPresent(u -> {
@@ -63,17 +66,21 @@ public class UserService {
         u.setCreatedAt(Instant.now());
         u.setUpdatedAt(Instant.now());
 
-        // 3. 保存用户并签发令牌；并发注册触发用户名唯一约束时转换为 409 CONFLICT。
+        // 3. 保存用户；并发注册触发用户名唯一约束时转换为 409 CONFLICT。
         // 本方法未标注事务，且 User 主键采用 IDENTITY 自增策略，repo.save 会立即执行 INSERT 并提交事务，
         // 无需额外 saveAndFlush 即可在此处捕获唯一索引冲突。
+        User saved;
         try {
-            return issueAccessToken(repo.save(u));
+            saved = repo.save(u);
         } catch (DataIntegrityViolationException exception) {
             if (isUsernameUniqueViolation(exception)) {
                 throw new BusinessException(ErrorCode.CONFLICT, "用户名已存在", exception);
             }
             throw exception;
         }
+
+        // 4. 账号创建完成后建立刷新会话，Redis 故障由公共异常处理器处理。
+        return createLogin(saved);
     }
 
     /**
@@ -103,14 +110,18 @@ public class UserService {
     }
 
     /** 复用已加载的用户，避免前端登录后再查一次资料。 */
-    private LoginResponse issueAccessToken(User user) {
+    private LoginResult createLogin(User user) {
         String userId = user.getId().toString();
-        return new LoginResponse(accessTokenService.issueAccessToken(user.getId()), new LoginResponse.UserSummary(
+        LoginResponse response = new LoginResponse(accessTokenService.issueAccessToken(user.getId()), new LoginResponse.UserSummary(
                 userId, user.getUsername(), user.getNickname(), user.getAvatarUrl()));
+        return new LoginResult(response, refreshSessionService.create(user.getId()));
     }
 
-    /** 校验登录凭证，成功签发 AT，凭证错误计入登录失败次数。 */
-    public LoginResponse login(String username, String password, String clientIp) {
+    /** 登录响应正文和仅供 Controller 设置 Cookie 的刷新凭证。 */
+    public record LoginResult(LoginResponse response, RefreshSessionService.IssuedRefreshToken refreshToken) {}
+
+    /** 校验登录凭证，成功建立登录会话，凭证错误计入登录失败次数。 */
+    public LoginResult login(String username, String password, String clientIp) {
         // 1. 限制请求频率，并检查账号是否已锁定。
         loginSecurityService.beforeLogin(AccountType.PORTAL, username, clientIp);
 
@@ -121,12 +132,12 @@ public class UserService {
             throw new BusinessException(ErrorCode.UNAUTHORIZED, "用户名或密码错误");
         }
 
-        // 3. 确认账号启用，清除失败记录后才签发访问令牌。
+        // 3. 确认账号启用，清除失败记录后建立登录会话。
         if (user.getStatus() == null || user.getStatus() != 1) {
             throw new BusinessException(ErrorCode.ACCOUNT_DISABLED);
         }
         loginSecurityService.clearFailures(AccountType.PORTAL, username);
-        return issueAccessToken(user);
+        return createLogin(user);
     }
 
     public UserProfileDto getProfile(Long id) {

@@ -32,6 +32,8 @@ app:
     public-key-location: ${JWT_PUBLIC_KEY_LOCATION:file:./.keys/jwt-public.pem}
     private-key-location: ${JWT_PRIVATE_KEY_LOCATION:file:./.keys/jwt-private.pem}
   security:
+    refresh:
+      cookie-secure: ${REFRESH_COOKIE_SECURE:true}
     login:
       rate-limit:
         ip-per-minute: ${LOGIN_RATE_LIMIT_IP_PER_MIN:60}

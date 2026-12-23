@@ -148,7 +148,7 @@ class AdminSessionHttpTest {
             assertEquals(401, send("GET", "/api/admin/auth/me", null, lastCookie, null).statusCode());
             var portal = send("POST", "/api/user/auth/register", credentials, null, null);
             assertEquals(201, portal.statusCode(), portal.body());
-            assertTrue(portal.headers().firstValue("Set-Cookie").isEmpty());
+            assertTrue(portal.headers().allValues("Set-Cookie").stream().noneMatch(value -> value.startsWith("admin_session=")));
         } finally {
             admins.deleteById(admin.getId());
             users.findByUsername(username).ifPresent(users::delete);

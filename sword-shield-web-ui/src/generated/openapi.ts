@@ -35,7 +35,7 @@ export interface paths {
                     headers: {
                         /** @description 与请求日志关联的追踪 ID */
                         "X-Trace-Id"?: string;
-                        /** @description refresh_token; Path=/api/user/auth; HttpOnly; SameSite=Lax，HTTPS 加 Secure。用户 RT 在阶段 5～6 启用，刷新仅在轮换或恢复时写 Cookie。 */
+                        /** @description refresh_token; Path=/api/user/auth; HttpOnly; SameSite=Lax，HTTPS 加 Secure，Max-Age 为七天空闲有效期。 */
                         "Set-Cookie"?: string;
                         "Cache-Control"?: "no-store";
                         [name: string]: unknown;
@@ -86,7 +86,7 @@ export interface paths {
                     headers: {
                         /** @description 与请求日志关联的追踪 ID */
                         "X-Trace-Id"?: string;
-                        /** @description refresh_token; Path=/api/user/auth; HttpOnly; SameSite=Lax，HTTPS 加 Secure。用户 RT 在阶段 5～6 启用，刷新仅在轮换或恢复时写 Cookie。 */
+                        /** @description refresh_token; Path=/api/user/auth; HttpOnly; SameSite=Lax，HTTPS 加 Secure，Max-Age 为七天空闲有效期。 */
                         "Set-Cookie"?: string;
                         "Cache-Control"?: "no-store";
                         [name: string]: unknown;
@@ -118,7 +118,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 刷新凭证，阶段 5～6 开通 */
+        /** 刷新凭证，阶段 6 开通 */
         post: {
             parameters: {
                 query?: never;
@@ -128,12 +128,12 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description 刷新凭证，阶段 5～6 开通 */
+                /** @description 刷新凭证，阶段 6 开通 */
                 200: {
                     headers: {
                         /** @description 与请求日志关联的追踪 ID */
                         "X-Trace-Id"?: string;
-                        /** @description refresh_token; Path=/api/user/auth; HttpOnly; SameSite=Lax，HTTPS 加 Secure。用户 RT 在阶段 5～6 启用，刷新仅在轮换或恢复时写 Cookie。 */
+                        /** @description refresh_token; Path=/api/user/auth; HttpOnly; SameSite=Lax，HTTPS 加 Secure。仅在轮换或恢复时写 Cookie，Max-Age 为会话剩余有效期。 */
                         "Set-Cookie"?: string;
                         "Cache-Control"?: "no-store";
                         [name: string]: unknown;
@@ -164,7 +164,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 撤销当前刷新会话，阶段 5 开通
+         * 撤销当前刷新会话
          * @description 有效会话按规则校验凭证。已失效时重复退出仍清 Cookie，返回 204。
          */
         post: {
@@ -176,7 +176,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description 撤销当前刷新会话，阶段 5 开通 */
+                /** @description 撤销当前刷新会话 */
                 204: {
                     headers: {
                         /** @description 与请求日志关联的追踪 ID */
@@ -3219,7 +3219,6 @@ export interface components {
          *     UNAUTHORIZED 401 请先登录
          *     ACCESS_TOKEN_INVALID 401 访问令牌无效
          *     REFRESH_TOKEN_INVALID 401 刷新凭证无效或已过期
-         *     REFRESH_TOKEN_REUSED 401 刷新凭证已被使用
          *     ADMIN_SESSION_INVALID 401 管理员会话已失效
          *     FORBIDDEN 403 拒绝访问
          *     ACCOUNT_DISABLED 403 账号已被禁用
@@ -3562,7 +3561,7 @@ export interface components {
                 "application/json": components["schemas"]["ApiErrorResponse"];
             };
         };
-        /** @description UNAUTHORIZED、ACCESS_TOKEN_INVALID（Gateway 在转发前拒绝无效或过期的 AT）、REFRESH_TOKEN_INVALID、REFRESH_TOKEN_REUSED、ADMIN_SESSION_INVALID */
+        /** @description UNAUTHORIZED、ACCESS_TOKEN_INVALID（Gateway 在转发前拒绝无效或过期的 AT）、REFRESH_TOKEN_INVALID、ADMIN_SESSION_INVALID */
         Http401: {
             headers: {
                 /** @description 前台 Bearer 认证失败时返回 Bearer 或 Bearer error="invalid_token"。 */
@@ -3664,7 +3663,6 @@ export enum ErrorCode {
     UNAUTHORIZED = "UNAUTHORIZED",
     ACCESS_TOKEN_INVALID = "ACCESS_TOKEN_INVALID",
     REFRESH_TOKEN_INVALID = "REFRESH_TOKEN_INVALID",
-    REFRESH_TOKEN_REUSED = "REFRESH_TOKEN_REUSED",
     ADMIN_SESSION_INVALID = "ADMIN_SESSION_INVALID",
     FORBIDDEN = "FORBIDDEN",
     ACCOUNT_DISABLED = "ACCOUNT_DISABLED",

@@ -83,20 +83,24 @@ public class UserContextHeaderFilter implements GlobalFilter, Ordered {
 
             // 2. 前台和公开路由继续接收自己的 Cookie，后台会话只交给 Identity 的认证路由。
             if (!"admin-auth".equals(route.getId())) {
-                removeAdminCookie(headers);
+                removeCookie(headers, AdminSessionAuthentication.SESSION_COOKIE);
             } else {
                 headers.remove(HttpHeaders.AUTHORIZATION);
+            }
+            // 3. RT 只交给用户认证接口。
+            if (!exchange.getRequest().getPath().pathWithinApplication().value().startsWith("/api/user/auth/")) {
+                removeCookie(headers, "refresh_token");
             }
         }).build();
         return exchange.mutate().request(request).build();
     }
 
-    /** 从原始 Cookie 头中移除后台会话，保留其余 Cookie。 */
-    private static void removeAdminCookie(HttpHeaders headers) {
+    /** 从原始 Cookie 头中移除指定凭证，保留其余 Cookie。 */
+    private static void removeCookie(HttpHeaders headers, String name) {
         var kept = headers.getOrEmpty(HttpHeaders.COOKIE).stream()
                 .flatMap(value -> Arrays.stream(value.split(";")))
                 .map(String::strip)
-                .filter(value -> !value.isEmpty() && !value.startsWith(AdminSessionAuthentication.SESSION_COOKIE + "="))
+                .filter(value -> !value.isEmpty() && !value.startsWith(name + "="))
                 .collect(Collectors.joining("; "));
         headers.remove(HttpHeaders.COOKIE);
         if (!kept.isEmpty()) {

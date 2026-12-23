@@ -14,7 +14,6 @@ public enum ErrorCode {
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "请先登录"),
     ACCESS_TOKEN_INVALID(HttpStatus.UNAUTHORIZED, "访问令牌无效"),
     REFRESH_TOKEN_INVALID(HttpStatus.UNAUTHORIZED, "刷新凭证无效或已过期"),
-    REFRESH_TOKEN_REUSED(HttpStatus.UNAUTHORIZED, "刷新凭证已被使用"),
     ADMIN_SESSION_INVALID(HttpStatus.UNAUTHORIZED, "管理员会话已失效"),
     FORBIDDEN(HttpStatus.FORBIDDEN, "拒绝访问"),
     ACCOUNT_DISABLED(HttpStatus.FORBIDDEN, "账号已被禁用"),

@@ -277,7 +277,7 @@ export FILE_LOCAL_DIR=./uploads
 - 成功直接返回业务对象或集合。没有内容时返回 204。文件和预签名地址使用二进制或文本。失败按实际 HTTP 状态返回 `application/json` 极简 `ApiErrorResponse`（`{ code, message, traceId, errors? }`），使用 `ErrorCode` 枚举名判断原因，`message` 供展示，`errors` 为扁平字段映射。响应头 `X-Trace-Id` 用于关联请求日志。
 - 用户登录 POST /api/user/auth/login，注册 POST /api/user/auth/register。响应包含 accessToken 和 user。管理员登录及 me 返回 csrfToken 和 admin，退出成功无正文。Gateway 按原始 HTTP 方法调用 /internal/admin/auth/verify。
 - 内部 verify 的 500/503 保留原状态，网关用本地安全提示生成响应。未单独处理的 MySQL/Redis 异常由 Identity 返回 500。无实例返回 503、连接失败或身份响应畸形返回 502、三秒超时返回 504，均终止业务转发。
-- 当前完成公共接口迁移。用户 refresh、logout 是后续契约，尚未开通。当前用户 AT 仍采用原签名与存储方案，后台仍由 Identity 管理 Redis 会话，后续按开发计划迁移。
+- 当前已完成阶段 5。用户 AT 使用 RS256，前端仍暂用 localStorage；注册、登录创建 Redis 刷新会话，退出撤销会话并清 Cookie。用户 refresh 在阶段 6 接入正式轮换逻辑。
 
 ### 时间与序列化
 - 默认时区：`APP_TIME_ZONE`（默认 `Asia/Shanghai`）
@@ -323,6 +323,10 @@ openssl pkey -in .keys/jwt-private.pem -pubout -out .keys/jwt-public.pem
 Identity 读私钥（PKCS#8）和公钥，Gateway 只读同一公钥（X.509）。默认读取当前工作目录下的 `.keys/jwt-private.pem`、`.keys/jwt-public.pem`，不同工作目录或容器中可分别通过环境变量配置绝对 `file:` 路径。私钥仅部署到 Identity，密钥文件需在重启时保持一致；替换密钥会使旧 AT 失效。
 
 用户 AT 的签发有效期为十分钟，网关使用 Spring Security 默认 60 秒时间容忍。JWT 校验失败统一返回 `401 ACCESS_TOKEN_INVALID`；后续阶段 7 据此刷新和重发一次。旧的业务服务身份读取与海报内部签发逻辑将在阶段 8 清理。
+
+### 用户端刷新会话配置
+
+RT 由独立随机 sid 与秘密组成，Redis 仅保存完整 RT 的 SHA-256 摘要以及用户 ID、当前凭证创建时间、绝对到期时间。登录或注册成功后下发七天有效的 HttpOnly Cookie，绝对期限三十天。退出通过 Cookie 核对归属后原子撤销对应会话。HTTPS 默认开启 `Secure`，本地 HTTP 开发启动 Identity 时设置 `REFRESH_COOKIE_SECURE=false`。刷新会话的轮换、弱网恢复与真实 Redis 测试在阶段 6 完成。
 
 ## 登录保护测试
 
