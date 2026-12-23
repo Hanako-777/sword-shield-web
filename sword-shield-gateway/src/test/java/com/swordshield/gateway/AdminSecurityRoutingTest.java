@@ -110,7 +110,7 @@ class AdminSecurityRoutingTest {
     void traceIsPreservedOnRejection() throws Exception {
         String traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
         var denied = send("POST", "/api/admin/file/upload", "traceparent",
-                "00-" + traceId + "-00f067aa0ba902b7-00");
+                "00-" + traceId + "-00f067aa0ba902b7-00", "Origin", "http://localhost:5173");
         assertThat(denied.statusCode()).isEqualTo(401);
         assertThat(denied.headers().firstValue("X-Trace-Id")).hasValue(traceId);
     }
@@ -120,7 +120,8 @@ class AdminSecurityRoutingTest {
         // 1. 旧会话也能到达 Identity 的登录、查询和退出端点。
         for (String action : new String[]{"login", "me", "logout"}) {
             var response = send(action.equals("me") ? "GET" : "POST", "/api/admin/auth/" + action,
-                    "Cookie", "admin_session=stale", "Authorization", "Bearer stale", "X-Admin-Id", "external");
+                    "Cookie", "admin_session=stale", "Authorization", "Bearer stale", "X-Admin-Id", "external",
+                    "Origin", "http://localhost:5173");
             if (action.equals("logout")) {
                 assertThat(response.statusCode()).isEqualTo(204);
                 assertThat(response.body()).isEmpty();
@@ -136,24 +137,24 @@ class AdminSecurityRoutingTest {
         String upload = "/api/admin/file/upload";
         // 1. 会话校验拒绝或 Identity 不可用时，业务服务均收不到上传。
         int uploadsBefore = FILE_REQUESTS.get();
-        assertThat(send("POST", upload, "Authorization", "Bearer " + JwtUtil.generateToken("21")).statusCode())
+        assertThat(send("POST", upload, "Authorization", "Bearer " + JwtUtil.generateToken("21"), "Origin", "http://localhost:5173").statusCode())
                 .isEqualTo(401);
-        assertThat(send("POST", upload, "Cookie", "admin_session=stale").statusCode()).isEqualTo(401);
-        var invalidCsrf = send("POST", upload, "Cookie", "admin_session=valid");
+        assertThat(send("POST", upload, "Cookie", "admin_session=stale", "Origin", "http://localhost:5173").statusCode()).isEqualTo(401);
+        var invalidCsrf = send("POST", upload, "Cookie", "admin_session=valid", "Origin", "http://localhost:5173");
         assertThat(invalidCsrf.statusCode()).isEqualTo(403);
         assertThat(invalidCsrf.body()).contains("CSRF_INVALID");
         var disabled = send("POST", upload, "Cookie", "admin_session=disabled",
                 "X-CSRF-Token", "proof", "Origin", "http://localhost:5173");
         assertThat(disabled.statusCode()).isEqualTo(403);
         assertThat(disabled.body()).contains("\"code\":\"ACCOUNT_DISABLED\"");
-        var unavailable = send("POST", upload, "Cookie", "admin_session=offline");
+        var unavailable = send("POST", upload, "Cookie", "admin_session=offline", "Origin", "http://localhost:5173");
         assertThat(unavailable.statusCode()).isEqualTo(503);
         assertThat(unavailable.body()).contains("SERVICE_UNAVAILABLE");
 
-        var internal = send("POST", upload, "Cookie", "admin_session=error500");
+        var internal = send("POST", upload, "Cookie", "admin_session=error500", "Origin", "http://localhost:5173");
         assertThat(internal.statusCode()).isEqualTo(500);
         assertThat(internal.body()).contains("INTERNAL_ERROR").doesNotContain("private-db-host");
-        var timedOut = send("POST", upload, "Cookie", "admin_session=timeout");
+        var timedOut = send("POST", upload, "Cookie", "admin_session=timeout", "Origin", "http://localhost:5173");
         assertThat(timedOut.statusCode()).isEqualTo(504);
         assertThat(timedOut.body()).contains("GATEWAY_TIMEOUT");
 
@@ -162,11 +163,11 @@ class AdminSecurityRoutingTest {
                 "notfound", "disconnect", "bad-json", "empty200", "missing-id", "invalid-id", "zero-id",
                 "empty-roles", "bad-forbidden"
         }) {
-            var badGateway = send("POST", upload, "Cookie", "admin_session=" + badSession);
+            var badGateway = send("POST", upload, "Cookie", "admin_session=" + badSession, "Origin", "http://localhost:5173");
             assertThat(badGateway.statusCode()).as("session=%s", badSession).isEqualTo(502);
             assertThat(badGateway.body()).contains("\"code\":\"BAD_GATEWAY\"");
         }
-        var nonAdmin = send("POST", upload, "Cookie", "admin_session=no-admin-role");
+        var nonAdmin = send("POST", upload, "Cookie", "admin_session=no-admin-role", "Origin", "http://localhost:5173");
         assertThat(nonAdmin.statusCode()).isEqualTo(403);
         assertThat(nonAdmin.body()).contains("\"code\":\"FORBIDDEN\"");
         assertThat(FILE_REQUESTS.get()).isEqualTo(uploadsBefore);
@@ -186,18 +187,35 @@ class AdminSecurityRoutingTest {
         assertThat(send("GET", "/api/content/materials").statusCode()).isEqualTo(200);
         assertThat(send("GET", "/api/content/media/item").statusCode()).isEqualTo(200);
         String userToken = "Bearer " + JwtUtil.generateToken("21");
-        assertThat(send("POST", "/api/content/material", "Authorization", userToken).statusCode()).isEqualTo(401);
-        assertThat(send("DELETE", "/api/content/media/1", "Authorization", userToken).statusCode()).isEqualTo(401);
-        assertThat(send("GET", "/internal/admin/auth/verify", "Authorization", userToken).statusCode())
+        assertThat(send("POST", "/api/content/material", "Authorization", userToken, "Origin", "http://localhost:5173").statusCode()).isEqualTo(401);
+        assertThat(send("DELETE", "/api/content/media/1", "Authorization", userToken, "Origin", "http://localhost:5173").statusCode()).isEqualTo(401);
+        assertThat(send("GET", "/internal/admin/auth/verify", "Authorization", userToken, "Origin", "http://localhost:5173").statusCode())
                 .isEqualTo(403);
 
         // 2. 前台 JWT 保留普通用户身份，旧后台 JWT 不再能进入前台上传。
         assertThat(send("POST", "/api/file/upload",
-                "Authorization", "Bearer " + JwtUtil.generateToken("admin_42")).statusCode()).isEqualTo(401);
+                "Authorization", "Bearer " + JwtUtil.generateToken("admin_42"), "Origin", "http://localhost:5173").statusCode()).isEqualTo(401);
         var response = send("POST", "/api/file/upload", "Authorization", userToken, "Cookie", "admin_session=valid",
-                "X-Admin-Id", "external", "X-Admin-Roles", "external");
+                "X-Admin-Id", "external", "X-Admin-Roles", "external", "Origin", "http://localhost:5173");
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body()).isEqualTo("{\"upload\":\"21/null/null/21\"}");
+    }
+
+    /** 真实网关在转发和远程认证之前统一拒绝不可信的浏览器写请求。 */
+    @Test
+    void checksBrowserWriteOriginBeforeForwarding() throws Exception {
+        String upload = "/api/admin/file/upload";
+        int uploadsBefore = FILE_REQUESTS.get();
+        var denied = send("POST", upload, "Origin", "https://evil.example",
+                "Referer", "http://localhost:5173/admin", "Cookie", "admin_session=valid", "X-CSRF-Token", "proof");
+        assertThat(denied.statusCode()).isEqualTo(403);
+        assertThat(denied.body()).contains("FORBIDDEN", "请求来源不可信");
+        assertThat(send("POST", upload, "Cookie", "admin_session=valid", "X-CSRF-Token", "proof").statusCode()).isEqualTo(403);
+        assertThat(FILE_REQUESTS.get()).isEqualTo(uploadsBefore);
+        var allowed = send("POST", upload, "Referer", "http://localhost:5173/admin/file",
+                "Cookie", "admin_session=valid", "X-CSRF-Token", "proof");
+        assertThat(allowed.statusCode()).isEqualTo(200);
+        assertThat(FILE_REQUESTS.get()).isEqualTo(uploadsBefore + 1);
     }
 
     /** 发出真实 HTTP 请求，验证安全链和 Gateway 路由同时生效。 */
@@ -249,8 +267,7 @@ class AdminSecurityRoutingTest {
             reply(exchange, 403, "{\"code\":\"ACCOUNT_DISABLED\"}");
         } else if (!"admin_session=valid".equals(headers.getFirst("Cookie"))) {
             reply(exchange, 401, "{\"code\":\"ADMIN_SESSION_INVALID\"}");
-        } else if (!"proof".equals(headers.getFirst("X-CSRF-Token"))
-                || !"http://localhost:5173".equals(headers.getFirst("Origin"))) {
+        } else if (!"proof".equals(headers.getFirst("X-CSRF-Token"))) {
             reply(exchange, 403, "{\"code\":\"CSRF_INVALID\"}");
         } else {
             reply(exchange, 200, "{\"adminId\":\"42\",\"roles\":[\"ADMIN\"]}");

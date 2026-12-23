@@ -6,9 +6,9 @@ import com.swordshield.common.BusinessException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.swordshield.user.domain.AdminUser;
 import com.swordshield.user.repository.AdminUserRepository;
+import com.swordshield.user.service.LoginSecurityService.AccountType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -27,7 +27,6 @@ import java.util.*;
  * <ul>
  *   <li>管理员会话存储在 Redis（8 小时滑动过期），校验发现账号禁用或退出时删除当前会话；</li>
  *   <li>服务端绑定随机 CSRF Token（Synchronizer Token 模式），状态变更请求强制比对；</li>
- *   <li>写请求与登录/登出校验 Origin 白名单，阻断跨站伪造。</li>
  * </ul>
  */
 @Service
@@ -43,7 +42,6 @@ public class AdminAuthService {
     private final LoginSecurityService loginSecurityService;
     private final StringRedisTemplate redis;
     private final ObjectMapper objectMapper;
-    private final Set<String> allowedOrigins;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
     private final SecureRandom secureRandom = new SecureRandom();
 
@@ -51,26 +49,22 @@ public class AdminAuthService {
             AdminUserRepository adminUserRepo,
             LoginSecurityService loginSecurityService,
             StringRedisTemplate redis,
-            ObjectMapper objectMapper,
-            @Value("${app.security.allowed-origins:http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080,http://127.0.0.1:8080}")
-            String allowedOriginsConfig) {
+            ObjectMapper objectMapper) {
         this.adminUserRepo = adminUserRepo;
         this.loginSecurityService = loginSecurityService;
         this.redis = redis;
         this.objectMapper = objectMapper;
-        this.allowedOrigins = parseAllowedOrigins(allowedOriginsConfig);
     }
 
-    public AdminLoginResult login(String username, String password, String clientIp, String origin) {
-        // 1. 校验请求来源并执行登录频控与锁定检查。
-        verifyOrigin(origin);
-        String rateKey = "admin:" + (username == null ? "" : username.trim());
-        loginSecurityService.beforeLogin(rateKey, clientIp);
+    /** 校验登录凭证与账号状态，成功后创建管理员会话。 */
+    public AdminLoginResult login(String username, String password, String clientIp) {
+        // 1. 执行管理端 IP 限流和账号锁定检查。
+        loginSecurityService.beforeLogin(AccountType.ADMIN, username, clientIp);
 
         // 2. 核对管理员账号与密码；仅在凭证错误时计入失败次数。
         AdminUser admin = adminUserRepo.findByUsername(username).orElse(null);
         if (admin == null || !encoder.matches(password, admin.getPasswordHash())) {
-            loginSecurityService.onLoginFailure(rateKey, clientIp);
+            loginSecurityService.recordFailure(AccountType.ADMIN, username);
             throw new BusinessException(ErrorCode.UNAUTHORIZED, "用户名或密码错误");
         }
 
@@ -80,10 +74,10 @@ public class AdminAuthService {
             throw new BusinessException(ErrorCode.ACCOUNT_DISABLED);
         }
 
+        loginSecurityService.clearFailures(AccountType.ADMIN, username);
         String sessionId = randomHex(32);
         String csrfToken = randomHex(32);
         saveSession(sessionId, admin.getId(), csrfToken);
-        loginSecurityService.onLoginSuccess(rateKey);
 
         return new AdminLoginResult(sessionId, csrfToken, toProfile(admin, csrfToken));
     }
@@ -94,19 +88,13 @@ public class AdminAuthService {
      * @param sessionId   Cookie 中的 admin_session
      * @param httpMethod  原始 HTTP 请求方法
      * @param csrfHeader  请求头中的 X-CSRF-Token
-     * @param origin      请求头中的 Origin
-     * @param enforceCsrf 是否对写操作强制校验 Origin 与 CSRF Token
+     * @param enforceCsrf 是否对写操作强制校验 CSRF Token
      */
     public AdminProfile validateSession(String sessionId,
                                                String httpMethod,
                                                String csrfHeader,
-                                               String origin,
                                                boolean enforceCsrf) {
         boolean writeRequest = isWriteMethod(httpMethod);
-        if (enforceCsrf && writeRequest) {
-            verifyOrigin(origin);
-        }
-
         if (!StringUtils.hasText(sessionId)) {
             throw new BusinessException(ErrorCode.ADMIN_SESSION_INVALID);
         }
@@ -140,11 +128,10 @@ public class AdminAuthService {
 
     /**
      * 管理员退出登录。
-     * 若当前会话有效则强制校验 Origin 与 CSRF Token（防跨站强制登出）；
+     * 若当前会话有效则强制校验 CSRF Token（防跨站强制登出）；
      * 若会话本来就不存在或已过期则幂等成功。
      */
-    public void logout(String sessionId, String csrfHeader, String origin) {
-        verifyOrigin(origin);
+    public void logout(String sessionId, String csrfHeader) {
         if (!StringUtils.hasText(sessionId)) {
             return;
         }
@@ -156,17 +143,6 @@ public class AdminAuthService {
             throw new BusinessException(ErrorCode.CSRF_INVALID);
         }
         redis.delete(sessionKey(sessionId));
-    }
-
-    public void verifyOrigin(String origin) {
-        if (!StringUtils.hasText(origin)) {
-            return;
-        }
-        String normalized = normalizeOrigin(origin);
-        if (!allowedOrigins.contains(normalized)) {
-            log.warn("Blocked admin request from untrusted origin: {}", origin);
-            throw new BusinessException(ErrorCode.FORBIDDEN, "请求来源不可信");
-        }
     }
 
     private void saveSession(String sessionId, Long adminId, String csrfToken) {
@@ -228,27 +204,6 @@ public class AdminAuthService {
 
     private static String sessionKey(String sessionId) {
         return SESSION_KEY_PREFIX + sessionId;
-    }
-
-    private static Set<String> parseAllowedOrigins(String config) {
-        Set<String> result = new HashSet<>();
-        if (StringUtils.hasText(config)) {
-            for (String item : config.split(",")) {
-                String normalized = normalizeOrigin(item);
-                if (!normalized.isEmpty()) {
-                    result.add(normalized);
-                }
-            }
-        }
-        return result;
-    }
-
-    private static String normalizeOrigin(String origin) {
-        String s = origin == null ? "" : origin.trim();
-        while (s.endsWith("/")) {
-            s = s.substring(0, s.length() - 1);
-        }
-        return s.toLowerCase(Locale.ROOT);
     }
 
     public record SessionRecord(Long adminId, String csrfToken) {}

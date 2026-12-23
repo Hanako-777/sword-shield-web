@@ -44,21 +44,6 @@ spring:
             rule-type: flow
 
 app:
-  security:
-    login:
-      rate-limit:
-        # Per-minute request limit for /api/user/auth/login
-        ip-per-minute: ${LOGIN_RATE_LIMIT_IP_PER_MIN:60}
-        user-per-minute: ${LOGIN_RATE_LIMIT_USER_PER_MIN:20}
-      lock:
-        # Lock on consecutive failures within a window
-        user-max-failures: ${LOGIN_LOCK_USER_MAX_FAILURES:5}
-        user-window-seconds: ${LOGIN_LOCK_USER_WINDOW_SECONDS:900}
-        user-lock-seconds: ${LOGIN_LOCK_USER_LOCK_SECONDS:900}
-        ip-max-failures: ${LOGIN_LOCK_IP_MAX_FAILURES:30}
-        ip-window-seconds: ${LOGIN_LOCK_IP_WINDOW_SECONDS:900}
-        ip-lock-seconds: ${LOGIN_LOCK_IP_LOCK_SECONDS:900}
-
   cache:
     # Add random TTL jitter to mitigate cache avalanche (many keys expiring at once).
     # 0.1 means +0~10% extra TTL per entry.

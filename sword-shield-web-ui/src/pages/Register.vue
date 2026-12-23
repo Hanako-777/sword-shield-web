@@ -98,7 +98,11 @@ async function register() {
   
   loading.value = true
   try {
-    const { data } = await api.post<components['schemas']['LoginResponse']>('/user/auth/register', form)
+    const request: components['schemas']['RegisterRequest'] = {
+      username: form.username,
+      password: form.password,
+    }
+    const { data } = await api.post<components['schemas']['LoginResponse']>('/user/auth/register', request)
     saveLogin(data)
     ElMessage.success('注册成功')
     router.push('/')

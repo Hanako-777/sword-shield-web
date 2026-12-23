@@ -23,6 +23,17 @@ public class GatewaySecurityProperties {
      */
     private List<String> adminPaths = new ArrayList<>();
 
+    /** 允许发起 API 写请求的浏览器来源。 */
+    private List<String> allowedOrigins = new ArrayList<>();
+
+    public List<String> getAllowedOrigins() {
+        return allowedOrigins;
+    }
+
+    public void setAllowedOrigins(List<String> allowedOrigins) {
+        this.allowedOrigins = allowedOrigins;
+    }
+
     /**
      * 获取无需身份验证即可访问的路径列表
      * @return 无需身份验证的路径列表

@@ -56,13 +56,12 @@ public class AdminAuthServiceTest {
                 adminRepo,
                 loginSecurityService,
                 redis,
-                new ObjectMapper(),
-                "http://localhost:5173,http://localhost:8080"
+                new ObjectMapper()
         );
     }
 
     @Test
-    void testLoginValidateCsrfOriginDisableAndLogout() throws Exception {
+    void testLoginValidateCsrfDisableAndLogout() throws Exception {
         AdminUser admin = new AdminUser();
         admin.setId(1L);
         admin.setUsername("admin");
@@ -73,35 +72,29 @@ public class AdminAuthServiceTest {
         Mockito.when(adminRepo.findByUsername("admin")).thenReturn(Optional.of(admin));
         Mockito.when(adminRepo.findById(1L)).thenReturn(Optional.of(admin));
 
-        // 1. 正常登录（白名单 Origin）
-        AdminAuthService.AdminLoginResult loginRes = service.login("admin", "admin123", "127.0.0.1", "http://localhost:5173");
+        // 1. 正常登录
+        AdminAuthService.AdminLoginResult loginRes = service.login("admin", "admin123", "127.0.0.1");
         Assertions.assertNotNull(loginRes.sessionId());
         Assertions.assertNotNull(loginRes.csrfToken());
 
         // 2. GET 校验无需 CSRF Token
-        var getRes = service.validateSession(loginRes.sessionId(), "GET", null, null, true);
+        var getRes = service.validateSession(loginRes.sessionId(), "GET", null, true);
         Assertions.assertEquals("1", getRes.adminId());
         Mockito.verify(redis).expire("ss:admin:session:" + loginRes.sessionId(), Duration.ofHours(8));
 
         // 3. POST 缺少/错误 CSRF Token 拒绝
         BusinessException badCsrf = Assertions.assertThrows(BusinessException.class, () ->
-                service.validateSession(loginRes.sessionId(), "POST", "wrong-csrf", "http://localhost:5173", true));
+                service.validateSession(loginRes.sessionId(), "POST", "wrong-csrf", true));
         Assertions.assertEquals(ErrorCode.CSRF_INVALID, badCsrf.error);
 
-        // 4. POST 非法 Origin 拒绝
-        BusinessException badOrigin = Assertions.assertThrows(BusinessException.class, () ->
-                service.validateSession(loginRes.sessionId(), "POST", loginRes.csrfToken(), "https://evil.com", true));
-        Assertions.assertEquals(ErrorCode.FORBIDDEN, badOrigin.error);
-        Assertions.assertEquals("请求来源不可信", badOrigin.getMessage());
-
-        // 5. POST 正确 Origin + 正确 CSRF Token 放行
+        // 4. POST 正确 CSRF Token 放行
         var postRes = service.validateSession(
-                loginRes.sessionId(), "POST", loginRes.csrfToken(), "http://localhost:5173", true);
+                loginRes.sessionId(), "POST", loginRes.csrfToken(), true);
         Assertions.assertEquals(List.of("ADMIN"), postRes.roles());
 
-        // 6. 第二台设备登录。禁用后第一台设备再次请求，只删除第一台的会话。
+        // 5. 第二台设备登录。禁用后第一台设备再次请求，只删除第一台的会话。
         AdminAuthService.AdminLoginResult secondDevice = service.login(
-                "admin", "admin123", "127.0.0.1", "http://localhost:5173");
+                "admin", "admin123", "127.0.0.1");
         var mvc = MockMvcBuilders.standaloneSetup(new AdminAuthController(service, false))
                 .setControllerAdvice(new com.swordshield.common.GlobalExceptionHandler()).build();
         mvc.perform(get("/api/admin/auth/me").cookie(new Cookie("admin_session", loginRes.sessionId())))
@@ -111,38 +104,36 @@ public class AdminAuthServiceTest {
         admin.setStatus(0);
         mvc.perform(put("/internal/admin/auth/verify")
                         .cookie(new Cookie("admin_session", loginRes.sessionId()))
-                        .header("X-CSRF-Token", loginRes.csrfToken())
-                        .header("Origin", "http://localhost:5173"))
+                        .header("X-CSRF-Token", loginRes.csrfToken()))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("ACCOUNT_DISABLED"));
         Assertions.assertEquals(Set.of("ss:admin:session:" + secondDevice.sessionId()), kvStore.keySet());
 
-        // 6.5 账号禁用后使用正确密码登录返回 ACCOUNT_DISABLED，且不计入密码失败锁定。
+        // 6. 账号禁用后使用正确密码登录返回 ACCOUNT_DISABLED，且不计入密码失败锁定。
         BusinessException disabledLogin = Assertions.assertThrows(BusinessException.class, () ->
-                service.login("admin", "admin123", "127.0.0.1", "http://localhost:5173"));
+                service.login("admin", "admin123", "127.0.0.1"));
         Assertions.assertEquals(ErrorCode.ACCOUNT_DISABLED, disabledLogin.error);
-        Mockito.verify(loginSecurityService, Mockito.never()).onLoginFailure(Mockito.anyString(), Mockito.anyString());
+        Mockito.verify(loginSecurityService, Mockito.never()).recordFailure(Mockito.any(LoginSecurityService.AccountType.class), Mockito.anyString());
 
         // 7. 重新启用后，第二台设备沿用未到期的会话，第一台设备需要重新登录。
         admin.setStatus(1);
-        var restored = service.validateSession(secondDevice.sessionId(), "GET", null, null, true);
+        var restored = service.validateSession(secondDevice.sessionId(), "GET", null, true);
         Assertions.assertEquals("1", restored.adminId());
         BusinessException removedSession = Assertions.assertThrows(BusinessException.class, () ->
-                service.validateSession(loginRes.sessionId(), "GET", null, null, true));
+                service.validateSession(loginRes.sessionId(), "GET", null, true));
         Assertions.assertEquals(ErrorCode.ADMIN_SESSION_INVALID, removedSession.error);
 
         // 8. 第二台设备退出时校验 CSRF，退出后会话立即失效。
         BusinessException badLogoutCsrf = Assertions.assertThrows(BusinessException.class, () ->
-                service.logout(secondDevice.sessionId(), "bad-csrf", "http://localhost:5173"));
+                service.logout(secondDevice.sessionId(), "bad-csrf"));
         Assertions.assertEquals(ErrorCode.CSRF_INVALID, badLogoutCsrf.error);
         mvc.perform(post("/api/admin/auth/logout")
                         .cookie(new Cookie("admin_session", secondDevice.sessionId()))
-                        .header("X-CSRF-Token", secondDevice.csrfToken())
-                        .header("Origin", "http://localhost:5173"))
+                        .header("X-CSRF-Token", secondDevice.csrfToken()))
                 .andExpect(status().isNoContent())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(""));
         BusinessException loggedOutSession = Assertions.assertThrows(BusinessException.class, () ->
-                service.validateSession(secondDevice.sessionId(), "GET", null, null, true));
+                service.validateSession(secondDevice.sessionId(), "GET", null, true));
         Assertions.assertEquals(ErrorCode.ADMIN_SESSION_INVALID, loggedOutSession.error);
         Mockito.verify(redis, Mockito.never()).opsForSet();
     }

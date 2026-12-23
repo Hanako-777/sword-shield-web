@@ -81,7 +81,7 @@ public class SecurityConfig {
         });
 
         // Identity 按原始请求方法校验 CSRF，网关只使用它确认的身份。
-        return apiSecurity(http)
+        return apiSecurity(http, props)
                 .securityMatcher(adminPaths)
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(
                         (exchange, failure) -> errors.writeError(exchange, ErrorCode.ADMIN_SESSION_INVALID)))
@@ -96,7 +96,7 @@ public class SecurityConfig {
     @Bean
     @Order(2)
     public SecurityWebFilterChain portalSecurityWebFilterChain(ServerHttpSecurity http, GatewaySecurityProperties props) {
-        return apiSecurity(http)
+        return apiSecurity(http, props)
                 .authorizeExchange(exchanges -> {
                     exchanges.pathMatchers("/internal/**").denyAll();
                     exchanges.pathMatchers(HttpMethod.GET, PUBLIC_CONTENT_READS).permitAll();
@@ -117,9 +117,10 @@ public class SecurityConfig {
     }
 
     /** 为 JSON API 禁用浏览器登录流程，网关不创建或保存会话。 */
-    private ServerHttpSecurity apiSecurity(ServerHttpSecurity http) {
+    private ServerHttpSecurity apiSecurity(ServerHttpSecurity http, GatewaySecurityProperties props) {
         return http
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
+                .addFilterAt(new OriginCheckFilter(props.getAllowedOrigins()), SecurityWebFiltersOrder.CSRF)
                 .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
                 .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
                 .logout(ServerHttpSecurity.LogoutSpec::disable)

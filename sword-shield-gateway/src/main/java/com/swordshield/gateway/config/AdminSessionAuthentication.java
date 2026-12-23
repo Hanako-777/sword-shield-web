@@ -8,7 +8,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.codec.DecodingException;
 import org.springframework.web.reactive.function.UnsupportedMediaTypeException;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -49,7 +48,7 @@ public final class AdminSessionAuthentication implements ReactiveAuthenticationM
             return Mono.empty();
         }
         var credentials = new SessionCredentials(cookie.getValue(), request.getMethod().name(),
-                request.getHeaders().getOrEmpty(CSRF_HEADER), request.getHeaders().getOrEmpty(HttpHeaders.ORIGIN));
+                request.getHeaders().getOrEmpty(CSRF_HEADER));
         return Mono.just(new PreAuthenticatedAuthenticationToken(SESSION_COOKIE, credentials));
     }
 
@@ -63,14 +62,11 @@ public final class AdminSessionAuthentication implements ReactiveAuthenticationM
     public Mono<Authentication> authenticate(Authentication authentication) {
         var credentials = (SessionCredentials) authentication.getCredentials();
 
-        // 1. 沿用原始 HTTP 方法调用内部校验接口，只传凭证与来源头，不转发业务请求体。
+        // 1. 沿用原始 HTTP 方法调用内部校验接口，只传会话凭证与 CSRF 头，不转发业务请求体。
         return identity.method(HttpMethod.valueOf(credentials.method())).uri("/internal/admin/auth/verify")
                 .accept(MediaType.APPLICATION_JSON)
                 .cookie(SESSION_COOKIE, credentials.sessionId())
-                .headers(headers -> {
-                    headers.addAll(CSRF_HEADER, credentials.csrf());
-                    headers.addAll(HttpHeaders.ORIGIN, credentials.origin());
-                })
+                .headers(headers -> headers.addAll(CSRF_HEADER, credentials.csrf()))
                 .exchangeToMono(response -> {
                     int status = response.statusCode().value();
                     if (status == 401) {
@@ -165,7 +161,7 @@ public final class AdminSessionAuthentication implements ReactiveAuthenticationM
     @JsonIgnoreProperties(ignoreUnknown = true)
     private record Rejection(ErrorCode code) {}
 
-    private record SessionCredentials(String sessionId, String method, List<String> csrf, List<String> origin) {}
+    private record SessionCredentials(String sessionId, String method, List<String> csrf) {}
 
     static final class SessionForbiddenException extends AuthenticationException {
         private final ErrorCode reason;

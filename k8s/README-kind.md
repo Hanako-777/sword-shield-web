@@ -65,7 +65,7 @@ kubectl describe pod -n sword-shield <pod-name>
 kubectl logs -n sword-shield <pod-name>
 ```
 
-- 网关：宿主机 `http://localhost:8080` （NodePort 30080 透出）
+- 网关：集群内部 ClusterIP，由前端 Nginx 代理 `/api`。
 - 前端：宿主机 `http://localhost` （NodePort 30000 透出到 80）
 - Nacos 控制台：`http://localhost:8848`
 - MySQL：`localhost:13306`（NodePort 30306）；图形客户端可直连

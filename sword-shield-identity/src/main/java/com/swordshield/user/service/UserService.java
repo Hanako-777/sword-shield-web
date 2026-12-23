@@ -9,6 +9,7 @@ import com.swordshield.user.dto.LoginResponse;
 import com.swordshield.user.dto.UpdateUserProfileRequest;
 import com.swordshield.user.dto.UserProfileDto;
 import com.swordshield.user.repository.UserRepository;
+import com.swordshield.user.service.LoginSecurityService.AccountType;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -42,14 +43,12 @@ public class UserService {
      *
      * @param username        用户名（入口已校验非空白）
      * @param password        明文密码（入口已校验非空白）
-     * @param confirmPassword 确认密码（需与 password 一致）
+     * @param clientIp 经过可信代理转发的客户端 IP
      * @return 新建用户的访问令牌与导航栏摘要
      */
-    public LoginResponse register(String username, String password, String confirmPassword) {
-        // 1. 校验两次密码一致并预先检查用户名是否已存在。
-        if (!password.equals(confirmPassword)) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "两次输入的密码不一致");
-        }
+    public LoginResponse register(String username, String password, String clientIp) {
+        // 1. 注册和用户登录共享 IP 限额，再检查用户名是否已存在。
+        loginSecurityService.checkIpRate(AccountType.PORTAL, clientIp);
         repo.findByUsername(username).ifPresent(u -> {
             throw new BusinessException(ErrorCode.CONFLICT, "用户名已存在");
         });
@@ -111,22 +110,22 @@ public class UserService {
 
     /** 校验登录凭证，成功签发 AT，凭证错误计入登录失败次数。 */
     public LoginResponse login(String username, String password, String clientIp) {
-        loginSecurityService.beforeLogin(username, clientIp);
+        // 1. 限制请求频率，并检查账号是否已锁定。
+        loginSecurityService.beforeLogin(AccountType.PORTAL, username, clientIp);
 
-        try {
-            User u = repo.findByUsername(username).orElseThrow(() ->
-                    new BusinessException(ErrorCode.UNAUTHORIZED, "用户名或密码错误"));
-            if (!encoder.matches(password, u.getPasswordHash())) {
-                throw new BusinessException(ErrorCode.UNAUTHORIZED, "用户名或密码错误");
-            }
-
-            LoginResponse session = issueAccessToken(u);
-            loginSecurityService.onLoginSuccess(username);
-            return session;
-        } catch (BusinessException e) {
-            loginSecurityService.onLoginFailure(username, clientIp);
-            throw e;
+        // 2. 仅当用户名或密码错误时累计失败次数。
+        User user = repo.findByUsername(username).orElse(null);
+        if (user == null || !encoder.matches(password, user.getPasswordHash())) {
+            loginSecurityService.recordFailure(AccountType.PORTAL, username);
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "用户名或密码错误");
         }
+
+        // 3. 确认账号启用，清除失败记录后才签发访问令牌。
+        if (user.getStatus() == null || user.getStatus() != 1) {
+            throw new BusinessException(ErrorCode.ACCOUNT_DISABLED);
+        }
+        loginSecurityService.clearFailures(AccountType.PORTAL, username);
+        return issueAccessToken(user);
     }
 
     public UserProfileDto getProfile(Long id) {

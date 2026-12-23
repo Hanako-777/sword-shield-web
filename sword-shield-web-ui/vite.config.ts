@@ -38,6 +38,14 @@ export default defineConfig(({ mode }) => {
           target: 'http://localhost:8080',
           changeOrigin: true,
           secure: false,
+          configure(proxy) {
+            // 开发入口覆盖客户端传入的 X-Forwarded-For，和 Nginx 策略一致。
+            proxy.on('proxyReq', (proxyReq, req) => {
+              if (req.socket.remoteAddress) {
+                proxyReq.setHeader('X-Forwarded-For', req.socket.remoteAddress)
+              }
+            })
+          },
         },
       },
     },

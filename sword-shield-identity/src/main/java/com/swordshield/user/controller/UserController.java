@@ -17,6 +17,8 @@ import jakarta.validation.Valid;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 
+import java.util.Locale;
+
 @RestController
 @RequestMapping("/api/user")
 @Tag(name = "用户", description = "用户注册、登录及资料管理")
@@ -30,12 +32,12 @@ public class UserController {
     @PostMapping("/auth/register")
     @Operation(summary = "用户注册", description = "注册后直接返回访问凭证与用户摘要")
     public ResponseEntity<LoginResponse> register(
-            @io.swagger.v3.oas.annotations.parameters.RequestBody(description = "注册信息，包含 username / password / confirmPassword",
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(description = "注册信息，包含 username / password",
                     required = true,
-                    content = @Content(schema = @Schema(example = "{\"username\":\"demo\",\"password\":\"123456\",\"confirmPassword\":\"123456\"}")))
-            @Valid @RequestBody RegisterRequest body) {
+                    content = @Content(schema = @Schema(example = "{\"username\":\"demo\",\"password\":\"123456\"}")))
+            @Valid @RequestBody RegisterRequest body, HttpServletRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
-                .body(service.register(body.getUsername(), body.getPassword(), body.getConfirmPassword()));
+                .body(service.register(body.getUsername().toLowerCase(Locale.ROOT), body.getPassword(), request.getRemoteAddr()));
     }
 
     @PostMapping("/auth/login")
@@ -46,9 +48,8 @@ public class UserController {
                     content = @Content(schema = @Schema(example = "{\"username\":\"demo\",\"password\":\"123456\"}")))
             @Valid @RequestBody LoginRequest body,
             HttpServletRequest request) {
-        String clientIp = resolveClientIp(request);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(service.login(body.getUsername(), body.getPassword(), clientIp));
+                .body(service.login(body.getUsername().toLowerCase(Locale.ROOT), body.getPassword(), request.getRemoteAddr()));
     }
 
     @GetMapping("/profile")
@@ -62,17 +63,5 @@ public class UserController {
     public UserProfileDto update(@RequestHeader("X-User-Id") Long id,
             @io.swagger.v3.oas.annotations.parameters.RequestBody(description = "用户资料", required = true) @RequestBody UpdateUserProfileRequest body) {
         return service.updateProfile(id, body);
-    }
-
-    private String resolveClientIp(HttpServletRequest request) {
-        if (request == null) return null;
-        String xff = request.getHeader("X-Forwarded-For");
-        if (xff != null && !xff.isBlank()) {
-            int comma = xff.indexOf(',');
-            return (comma > 0 ? xff.substring(0, comma) : xff).trim();
-        }
-        String realIp = request.getHeader("X-Real-IP");
-        if (realIp != null && !realIp.isBlank()) return realIp.trim();
-        return request.getRemoteAddr();
     }
 }

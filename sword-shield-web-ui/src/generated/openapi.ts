@@ -13,7 +13,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 注册并取得登录摘要 */
+        /**
+         * 注册并取得登录摘要
+         * @description 确认密码由页面校验。与用户登录共享 IP 请求限额。
+         */
         post: {
             parameters: {
                 query?: never;
@@ -521,6 +524,7 @@ export interface paths {
                     };
                     content?: never;
                 };
+                403: components["responses"]["Http403"];
                 409: components["responses"]["Http409"];
                 default: components["responses"]["Failure"];
             };
@@ -795,6 +799,7 @@ export interface paths {
                         "application/json": components["schemas"]["ActivityDto"];
                     };
                 };
+                403: components["responses"]["Http403"];
                 default: components["responses"]["Failure"];
             };
         };
@@ -905,6 +910,7 @@ export interface paths {
                         "application/json": components["schemas"]["ActivityDto"];
                     };
                 };
+                403: components["responses"]["Http403"];
                 default: components["responses"]["Failure"];
             };
         };
@@ -929,6 +935,7 @@ export interface paths {
                     };
                     content?: never;
                 };
+                403: components["responses"]["Http403"];
                 default: components["responses"]["Failure"];
             };
         };
@@ -974,6 +981,7 @@ export interface paths {
                         };
                     };
                 };
+                403: components["responses"]["Http403"];
                 default: components["responses"]["Failure"];
             };
         };
@@ -1020,6 +1028,7 @@ export interface paths {
                         };
                     };
                 };
+                403: components["responses"]["Http403"];
                 default: components["responses"]["Failure"];
             };
         };
@@ -1171,6 +1180,7 @@ export interface paths {
                         "application/json": components["schemas"]["ContentArticleDto"];
                     };
                 };
+                403: components["responses"]["Http403"];
                 default: components["responses"]["Failure"];
             };
         };
@@ -1238,6 +1248,7 @@ export interface paths {
                         "application/json": components["schemas"]["ContentArticleDto"];
                     };
                 };
+                403: components["responses"]["Http403"];
                 default: components["responses"]["Failure"];
             };
         };
@@ -1262,6 +1273,7 @@ export interface paths {
                     };
                     content?: never;
                 };
+                403: components["responses"]["Http403"];
                 default: components["responses"]["Failure"];
             };
         };
@@ -1548,6 +1560,7 @@ export interface paths {
                         "application/json": components["schemas"]["ContentArticleDto"];
                     };
                 };
+                403: components["responses"]["Http403"];
                 default: components["responses"]["Failure"];
             };
         };
@@ -1655,6 +1668,7 @@ export interface paths {
                         "application/json": components["schemas"]["MaterialDto"];
                     };
                 };
+                403: components["responses"]["Http403"];
                 default: components["responses"]["Failure"];
             };
         };
@@ -1694,6 +1708,7 @@ export interface paths {
                     };
                     content?: never;
                 };
+                403: components["responses"]["Http403"];
                 default: components["responses"]["Failure"];
             };
         };
@@ -1761,6 +1776,7 @@ export interface paths {
                         "application/json": components["schemas"]["MediaAssetDto"];
                     };
                 };
+                403: components["responses"]["Http403"];
                 default: components["responses"]["Failure"];
             };
         };
@@ -1880,6 +1896,7 @@ export interface paths {
                     };
                     content?: never;
                 };
+                403: components["responses"]["Http403"];
                 default: components["responses"]["Failure"];
             };
         };
@@ -1924,6 +1941,7 @@ export interface paths {
                         "application/json": components["schemas"]["PosterJobCreateResponse"];
                     };
                 };
+                403: components["responses"]["Http403"];
                 default: components["responses"]["Failure"];
             };
         };
@@ -2009,6 +2027,7 @@ export interface paths {
                         "application/json": components["schemas"]["AssetFileDto"];
                     };
                 };
+                403: components["responses"]["Http403"];
                 default: components["responses"]["Failure"];
             };
         };
@@ -2119,6 +2138,7 @@ export interface paths {
             requestBody?: never;
             responses: {
                 400: components["responses"]["Http400"];
+                403: components["responses"]["Http403"];
                 default: components["responses"]["Failure"];
             };
         };
@@ -2284,6 +2304,7 @@ export interface paths {
                         };
                     };
                 };
+                403: components["responses"]["Http403"];
                 default: components["responses"]["Failure"];
             };
         };
@@ -2369,6 +2390,7 @@ export interface paths {
                     };
                     content?: never;
                 };
+                403: components["responses"]["Http403"];
                 default: components["responses"]["Failure"];
             };
         };
@@ -2413,6 +2435,7 @@ export interface paths {
                         };
                     };
                 };
+                403: components["responses"]["Http403"];
                 default: components["responses"]["Failure"];
             };
         };
@@ -2457,6 +2480,7 @@ export interface paths {
                         };
                     };
                 };
+                403: components["responses"]["Http403"];
                 default: components["responses"]["Failure"];
             };
         };
@@ -2497,6 +2521,7 @@ export interface paths {
                     };
                     content?: never;
                 };
+                403: components["responses"]["Http403"];
                 default: components["responses"]["Failure"];
             };
         };
@@ -2870,6 +2895,7 @@ export interface paths {
                         "application/json": components["schemas"]["PaymentOrder"];
                     };
                 };
+                403: components["responses"]["Http403"];
                 default: components["responses"]["Failure"];
             };
         };
@@ -2952,6 +2978,7 @@ export interface paths {
                         };
                     };
                 };
+                403: components["responses"]["Http403"];
                 default: components["responses"]["Failure"];
             };
         };
@@ -2992,6 +3019,7 @@ export interface paths {
                         "application/json": components["schemas"]["PaymentOrder"];
                     };
                 };
+                403: components["responses"]["Http403"];
                 default: components["responses"]["Failure"];
             };
         };
@@ -3163,6 +3191,7 @@ export interface paths {
                         "application/json": components["schemas"]["AssetFileDto"];
                     };
                 };
+                403: components["responses"]["Http403"];
                 default: components["responses"]["Failure"];
             };
         };
@@ -3212,16 +3241,22 @@ export interface components {
             };
         };
         LoginRequest: {
+            /** @description 用户名不区分大小写，服务端统一转为小写。 */
             username: string;
-            /** Format: password */
+            /**
+             * Format: password
+             * @description 非空白，UTF-8 编码最多 72 字节。
+             */
             password: string;
         };
         RegisterRequest: {
+            /** @description 用户名不区分大小写，服务端统一转为小写。 */
             username: string;
-            /** Format: password */
+            /**
+             * Format: password
+             * @description 非空白，UTF-8 编码最多 72 字节。
+             */
             password: string;
-            /** Format: password */
-            confirmPassword: string;
         };
         UserSummary: {
             userId: string;

@@ -13,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Locale;
 
 @RestController
 @Tag(name = "管理员认证", description = "后台登录、会话校验与登出（Redis Session + CSRF）")
@@ -31,10 +32,9 @@ public class AdminAuthController {
     @Operation(summary = "管理员登录", description = "校验用户名密码后创建 Redis Session，通过 HttpOnly Cookie 下发 admin_session")
     public ResponseEntity<AdminSessionResponse> login(
             @Valid @RequestBody AdminLoginRequest body,
-            @RequestHeader(name = HttpHeaders.ORIGIN, required = false) String origin,
             HttpServletRequest request) {
         AdminAuthService.AdminLoginResult result = authService.login(
-                body.getUsername(), body.getPassword(), resolveClientIp(request), origin);
+                body.getUsername().toLowerCase(Locale.ROOT), body.getPassword(), request.getRemoteAddr());
 
         ResponseCookie cookie = ResponseCookie.from(AdminAuthService.ADMIN_SESSION_COOKIE, result.sessionId())
                 .httpOnly(true)
@@ -53,7 +53,7 @@ public class AdminAuthController {
     @Operation(summary = "获取当前管理员信息", description = "基于 admin_session Cookie 恢复页面刷新后的管理员信息与 CSRF Token")
     public ResponseEntity<AdminSessionResponse> me(
             @CookieValue(name = AdminAuthService.ADMIN_SESSION_COOKIE, required = false) String sessionId) {
-        AdminAuthService.AdminProfile profile = authService.validateSession(sessionId, "GET", null, null, false);
+        AdminAuthService.AdminProfile profile = authService.validateSession(sessionId, "GET", null, false);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .body(sessionResponse(profile));
@@ -63,9 +63,8 @@ public class AdminAuthController {
     @Operation(summary = "管理员退出登录", description = "删除 Redis 会话并清除浏览器 admin_session Cookie")
     public ResponseEntity<Void> logout(
             @CookieValue(name = AdminAuthService.ADMIN_SESSION_COOKIE, required = false) String sessionId,
-            @RequestHeader(name = "X-CSRF-Token", required = false) String csrfToken,
-            @RequestHeader(name = HttpHeaders.ORIGIN, required = false) String origin) {
-        authService.logout(sessionId, csrfToken, origin);
+            @RequestHeader(name = "X-CSRF-Token", required = false) String csrfToken) {
+        authService.logout(sessionId, csrfToken);
 
         ResponseCookie clearCookie = ResponseCookie.from(AdminAuthService.ADMIN_SESSION_COOKIE, "")
                 .httpOnly(true)
@@ -88,9 +87,8 @@ public class AdminAuthController {
     public AdminIdentityResponse validateInternal(
             @CookieValue(name = AdminAuthService.ADMIN_SESSION_COOKIE, required = false) String sessionId,
             HttpServletRequest request,
-            @RequestHeader(name = "X-CSRF-Token", required = false) String csrfToken,
-            @RequestHeader(name = HttpHeaders.ORIGIN, required = false) String origin) {
-        AdminAuthService.AdminProfile profile = authService.validateSession(sessionId, request.getMethod(), csrfToken, origin, true);
+            @RequestHeader(name = "X-CSRF-Token", required = false) String csrfToken) {
+        AdminAuthService.AdminProfile profile = authService.validateSession(sessionId, request.getMethod(), csrfToken, true);
         return new AdminIdentityResponse(profile.adminId(), profile.roles());
     }
 
@@ -102,17 +100,5 @@ public class AdminAuthController {
     private AdminSessionResponse sessionResponse(AdminAuthService.AdminProfile profile) {
         return new AdminSessionResponse(profile.csrfToken(), new AdminSummary(
                 profile.adminId(), profile.username(), profile.nickname(), profile.roles()));
-    }
-
-    private String resolveClientIp(HttpServletRequest request) {
-        if (request == null) return null;
-        String xff = request.getHeader("X-Forwarded-For");
-        if (xff != null && !xff.isBlank()) {
-            int comma = xff.indexOf(',');
-            return (comma > 0 ? xff.substring(0, comma) : xff).trim();
-        }
-        String realIp = request.getHeader("X-Real-IP");
-        if (realIp != null && !realIp.isBlank()) return realIp.trim();
-        return request.getRemoteAddr();
     }
 }

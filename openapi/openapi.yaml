@@ -2,11 +2,12 @@ openapi: 3.1.0
 info:
   title: 西湖论剑 · 增强版浏览器 API
   version: 1.0.0
-  description: 阶段 1A 统一普通 HTTP 响应。用户刷新与退出为后续契约，尚未开通。业务接口按当前控制器声明描述，动态 Map 的字段由各业务模块维护。
+  description: 浏览器 /api 写请求统一检查 Origin，缺失时检查 Referer（模拟支付回调除外）。登录保护使用 Redis。用户刷新与退出为后续契约，尚未开通。业务接口按当前控制器声明描述，动态 Map 的字段由各业务模块维护。
 paths:
   /api/user/auth/register:
     post:
       summary: 注册并取得登录摘要
+      description: 确认密码由页面校验。与用户登录共享 IP 请求限额。
       security: []
       responses:
         '201':
@@ -376,6 +377,8 @@ paths:
             X-Trace-Id:
               schema:
                 type: string
+        '403':
+          $ref: '#/components/responses/Http403'
         default:
           $ref: '#/components/responses/Failure'
         '409':
@@ -542,6 +545,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ActivityDto'
+        '403':
+          $ref: '#/components/responses/Http403'
         default:
           $ref: '#/components/responses/Failure'
       security:
@@ -626,6 +631,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ActivityDto'
+        '403':
+          $ref: '#/components/responses/Http403'
         default:
           $ref: '#/components/responses/Failure'
       security:
@@ -646,6 +653,8 @@ paths:
             X-Trace-Id:
               schema:
                 type: string
+        '403':
+          $ref: '#/components/responses/Http403'
         default:
           $ref: '#/components/responses/Failure'
       security:
@@ -674,6 +683,8 @@ paths:
               schema:
                 type: object
                 additionalProperties: {}
+        '403':
+          $ref: '#/components/responses/Http403'
         default:
           $ref: '#/components/responses/Failure'
   /api/ai/poster-copy:
@@ -699,6 +710,8 @@ paths:
               schema:
                 type: object
                 additionalProperties: {}
+        '403':
+          $ref: '#/components/responses/Http403'
         default:
           $ref: '#/components/responses/Failure'
   /api/ai/status:
@@ -809,6 +822,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ContentArticleDto'
+        '403':
+          $ref: '#/components/responses/Http403'
         default:
           $ref: '#/components/responses/Failure'
       security:
@@ -863,6 +878,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ContentArticleDto'
+        '403':
+          $ref: '#/components/responses/Http403'
         default:
           $ref: '#/components/responses/Failure'
       security:
@@ -883,6 +900,8 @@ paths:
             X-Trace-Id:
               schema:
                 type: string
+        '403':
+          $ref: '#/components/responses/Http403'
         default:
           $ref: '#/components/responses/Failure'
       security:
@@ -1065,6 +1084,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ContentArticleDto'
+        '403':
+          $ref: '#/components/responses/Http403'
         default:
           $ref: '#/components/responses/Failure'
       security:
@@ -1137,6 +1158,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MaterialDto'
+        '403':
+          $ref: '#/components/responses/Http403'
         default:
           $ref: '#/components/responses/Failure'
       security:
@@ -1158,6 +1181,8 @@ paths:
             X-Trace-Id:
               schema:
                 type: string
+        '403':
+          $ref: '#/components/responses/Http403'
         default:
           $ref: '#/components/responses/Failure'
       security:
@@ -1214,6 +1239,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MediaAssetDto'
+        '403':
+          $ref: '#/components/responses/Http403'
         default:
           $ref: '#/components/responses/Failure'
       security:
@@ -1281,6 +1308,8 @@ paths:
             X-Trace-Id:
               schema:
                 type: string
+        '403':
+          $ref: '#/components/responses/Http403'
         default:
           $ref: '#/components/responses/Failure'
       security:
@@ -1314,6 +1343,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PosterJobCreateResponse'
+        '403':
+          $ref: '#/components/responses/Http403'
         default:
           $ref: '#/components/responses/Failure'
   /api/content/poster/jobs/{jobId}:
@@ -1364,6 +1395,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AssetFileDto'
+        '403':
+          $ref: '#/components/responses/Http403'
         default:
           $ref: '#/components/responses/Failure'
       security:
@@ -1422,6 +1455,8 @@ paths:
     post:
       summary: 每日签到（已下线）
       responses:
+        '403':
+          $ref: '#/components/responses/Http403'
         default:
           $ref: '#/components/responses/Failure'
         '400':
@@ -1521,6 +1556,8 @@ paths:
               schema:
                 type: object
                 additionalProperties: {}
+        '403':
+          $ref: '#/components/responses/Http403'
         default:
           $ref: '#/components/responses/Failure'
       security:
@@ -1579,6 +1616,8 @@ paths:
             X-Trace-Id:
               schema:
                 type: string
+        '403':
+          $ref: '#/components/responses/Http403'
         default:
           $ref: '#/components/responses/Failure'
       security:
@@ -1605,6 +1644,8 @@ paths:
                 type: object
                 additionalProperties:
                   type: integer
+        '403':
+          $ref: '#/components/responses/Http403'
         default:
           $ref: '#/components/responses/Failure'
       security:
@@ -1631,6 +1672,8 @@ paths:
                 type: object
                 additionalProperties:
                   type: integer
+        '403':
+          $ref: '#/components/responses/Http403'
         default:
           $ref: '#/components/responses/Failure'
       security:
@@ -1651,6 +1694,8 @@ paths:
             X-Trace-Id:
               schema:
                 type: string
+        '403':
+          $ref: '#/components/responses/Http403'
         default:
           $ref: '#/components/responses/Failure'
       security:
@@ -1907,6 +1952,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaymentOrder'
+        '403':
+          $ref: '#/components/responses/Http403'
         default:
           $ref: '#/components/responses/Failure'
       security:
@@ -1985,6 +2032,8 @@ paths:
               schema:
                 type: object
                 additionalProperties: {}
+        '403':
+          $ref: '#/components/responses/Http403'
         default:
           $ref: '#/components/responses/Failure'
       security:
@@ -2009,6 +2058,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaymentOrder'
+        '403':
+          $ref: '#/components/responses/Http403'
         default:
           $ref: '#/components/responses/Failure'
       security:
@@ -2108,6 +2159,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AssetFileDto'
+        '403':
+          $ref: '#/components/responses/Http403'
         default:
           $ref: '#/components/responses/Failure'
       security:
@@ -2211,27 +2264,34 @@ components:
       properties:
         username:
           type: string
+          minLength: 1
+          maxLength: 50
+          pattern: '^[A-Za-z0-9_]+$'
+          description: 用户名不区分大小写，服务端统一转为小写。
         password:
           type: string
+          minLength: 1
           format: password
           writeOnly: true
+          description: 非空白，UTF-8 编码最多 72 字节。
     RegisterRequest:
       type: object
       required:
       - username
       - password
-      - confirmPassword
       properties:
         username:
           type: string
+          minLength: 1
+          maxLength: 50
+          pattern: '^[A-Za-z0-9_]+$'
+          description: 用户名不区分大小写，服务端统一转为小写。
         password:
           type: string
+          minLength: 1
           format: password
           writeOnly: true
-        confirmPassword:
-          type: string
-          format: password
-          writeOnly: true
+          description: 非空白，UTF-8 编码最多 72 字节。
     UserSummary:
       type: object
       required:

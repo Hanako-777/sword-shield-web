@@ -33,13 +33,14 @@ public class UserServiceTest {
         });
 
         UserService service = new UserService(repo, loginSecurityService);
-        var created = service.register("alice", "p@ss", "p@ss");
+        var created = service.register("alice", "p@ss", "127.0.0.1");
         Assertions.assertEquals("1", created.user().userId());
         Assertions.assertEquals("1", JwtUtil.parseSubject(created.accessToken()));
 
         User u = new User();
         u.setId(1L);
         u.setUsername("alice");
+        u.setStatus(1);
         u.setPasswordHash(new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder().encode("p@ss"));
         Mockito.when(repo.findByUsername("alice")).thenReturn(Optional.of(u));
 
@@ -65,10 +66,11 @@ public class UserServiceTest {
 
         // 2. 成功直接读取 DTO，包括导航栏所需的可空字段。
         mvc.perform(post("/api/user/auth/register").contentType("application/json")
-                        .content("{\"username\":\"alice\",\"password\":\"test123\",\"confirmPassword\":\"test123\"}"))
+                        .content("{\"username\":\"ALICE\",\"password\":\"test123\"}"))
                 .andExpect(status().isCreated()).andExpect(header().exists("X-Trace-Id"))
                 .andExpect(jsonPath("$.accessToken").isString())
                 .andExpect(jsonPath("$.user.userId").value("42"))
+                .andExpect(jsonPath("$.user.username").value("alice"))
                 .andExpect(jsonPath("$.data").doesNotExist());
 
         // 3. 输入错误与认证失败有不同的状态和错误码。
@@ -85,6 +87,11 @@ public class UserServiceTest {
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
                 .andExpect(jsonPath("$.message").value("用户名或密码错误"));
 
+        mvc.perform(post("/api/user/auth/login").contentType("application/json")
+                        .content(new ObjectMapper().writeValueAsString(java.util.Map.of(
+                                "username", "alice", "password", "密".repeat(25)))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors.password").exists());
+
         // 4. 框架错误沿用原有状态和 Allow 头。
         mvc.perform(post("/api/user/auth/login").contentType("application/json").content("{"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("BAD_REQUEST"));
@@ -95,7 +102,7 @@ public class UserServiceTest {
         // 5. 用户名冲突保留具体提示，数据库系统故障对外只返回安全提示和追踪号。
         Mockito.when(users.findByUsername("alice")).thenReturn(Optional.of(new User()));
         var registration = post("/api/user/auth/register").contentType("application/json")
-                .content("{\"username\":\"alice\",\"password\":\"test123\",\"confirmPassword\":\"test123\"}");
+                .content("{\"username\":\"alice\",\"password\":\"test123\"}");
         mvc.perform(registration).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CONFLICT")).andExpect(jsonPath("$.message").value("用户名已存在"));
         Mockito.when(users.findByUsername("alice")).thenThrow(new DataAccessResourceFailureException("private-db-host"));
@@ -105,5 +112,34 @@ public class UserServiceTest {
                 .andExpect(header().string("X-Trace-Id", traceId)).andExpect(jsonPath("$.traceId").value(traceId))
                 .andExpect(jsonPath("$.code").value("INTERNAL_ERROR")).andExpect(jsonPath("$.message").value("服务器内部错误"))
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("private-db-host"))));
+    }
+
+    /** 禁用判断发生在密码验证之后，登录保护失败时不读取账号或签发令牌。 */
+    @Test
+    void disabledAccountAndUnavailableLoginProtection() {
+        UserRepository repo = Mockito.mock(UserRepository.class);
+        LoginSecurityService protection = Mockito.mock(LoginSecurityService.class);
+        UserService service = new UserService(repo, protection);
+        var portal = LoginSecurityService.AccountType.PORTAL;
+
+        Mockito.doThrow(new org.springframework.data.redis.RedisConnectionFailureException("Redis unavailable"))
+                .when(protection).beforeLogin(portal, "alice", "127.0.0.1");
+        Assertions.assertThrows(org.springframework.data.redis.RedisConnectionFailureException.class,
+                () -> service.login("alice", "test123", "127.0.0.1"));
+        Mockito.verifyNoInteractions(repo);
+
+        Mockito.reset(protection);
+        User disabled = new User();
+        disabled.setId(42L);
+        disabled.setUsername("alice");
+        disabled.setStatus(0);
+        disabled.setPasswordHash(new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder().encode("test123"));
+        Mockito.when(repo.findByUsername("alice")).thenReturn(Optional.of(disabled));
+
+        var error = Assertions.assertThrows(com.swordshield.common.BusinessException.class,
+                () -> service.login("alice", "test123", "127.0.0.1"));
+        Assertions.assertEquals(com.swordshield.common.ErrorCode.ACCOUNT_DISABLED, error.error);
+        Mockito.verify(protection, Mockito.never()).recordFailure(portal, "alice");
+        Mockito.verify(protection, Mockito.never()).clearFailures(portal, "alice");
     }
 }

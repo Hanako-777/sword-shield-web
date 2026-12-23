@@ -124,14 +124,13 @@ metadata:
   name: ss-gateway
   namespace: {{ .Values.namespace | default .Release.Namespace }}
 spec:
-  type: NodePort
+  type: ClusterIP
   selector:
     app: ss-gateway
   ports:
     - name: http
       port: 8080
       targetPort: 8080
-      nodePort: 30080
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -969,6 +968,7 @@ metadata:
   namespace: {{ .Values.namespace | default .Release.Namespace }}
 spec:
   type: NodePort
+  externalTrafficPolicy: Local
   selector:
     app: ss-web-ui
   ports:

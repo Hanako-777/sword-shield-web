@@ -1,5 +1,6 @@
 server:
   port: 8101
+  forward-headers-strategy: native
 spring:
   config:
     import: "classpath:common.yml,classpath:observability.yml,classpath:dubbo.yml"
@@ -9,3 +10,13 @@ spring:
 springdoc:
   api-docs:
     path: /api/user/v3/api-docs
+
+app:
+  security:
+    login:
+      rate-limit:
+        ip-per-minute: ${LOGIN_RATE_LIMIT_IP_PER_MIN:60}
+      lock:
+        user-max-failures: ${LOGIN_LOCK_USER_MAX_FAILURES:5}
+        user-window-seconds: ${LOGIN_LOCK_USER_WINDOW_SECONDS:900}
+        user-lock-seconds: ${LOGIN_LOCK_USER_LOCK_SECONDS:900}

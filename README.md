@@ -307,7 +307,18 @@ export FILE_LOCAL_DIR=./uploads
 - Tracing：`MANAGEMENT_TRACING_ENABLED` / `TRACING_SAMPLING_PROBABILITY` / `OTLP_TRACING_ENDPOINT`
 - Dubbo：`DUBBO_PORT` / `DUBBO_NACOS_GROUP` / `DUBBO_REGISTRY_ADDRESS` / `DUBBO_CONFIG_CENTER_ADDRESS` / `DUBBO_METADATA_REPORT_ADDRESS`
 - RocketMQ（海报任务）：`ROCKETMQ_NAME_SERVER` / `POSTER_MQ_ENABLED` / `POSTER_MQ_TOPIC` / `POSTER_PRESIGN_EXPIRE_SECONDS`
-- 登录保护（用户服务）：`LOGIN_RATE_LIMIT_IP_PER_MIN` / `LOGIN_RATE_LIMIT_USER_PER_MIN` / `LOGIN_LOCK_USER_MAX_FAILURES` / `LOGIN_LOCK_USER_LOCK_SECONDS` / `LOGIN_LOCK_IP_MAX_FAILURES` / `LOGIN_LOCK_IP_LOCK_SECONDS`
+- 登录保护（认证服务）：`LOGIN_RATE_LIMIT_IP_PER_MIN` / `LOGIN_LOCK_USER_MAX_FAILURES` / `LOGIN_LOCK_USER_WINDOW_SECONDS` / `LOGIN_LOCK_USER_LOCK_SECONDS`
+- 浏览器写请求来源白名单（网关）：`GATEWAY_ALLOWED_ORIGINS`，填写公开站点的完整 Origin，以逗号分隔。前端 Nginx 为外部入口，网关与认证服务仅在集群内暴露。Nginx 覆盖 X-Forwarded-For，认证服务使用 Tomcat 原生转发头解析。
+
+## 登录保护测试
+
+`LoginSecurityRedisTest` 使用真实 Redis 验证计数、过期和账号锁定。准备一个独立的本地测试 Redis（例如端口 16380），执行：
+
+```powershell
+mvn -pl sword-shield-identity -am test "-Dlogin.test.redis.port=16380"
+```
+
+未提供测试 Redis 端口时，Maven 跳过该项集成测试。
 
 ## 排错（Troubleshooting）
 ### Nacos 未发现实例 / 网关路由 404
