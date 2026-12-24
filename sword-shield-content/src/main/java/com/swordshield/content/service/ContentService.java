@@ -105,7 +105,7 @@ public class ContentService {
     }
 
     @CacheEvict(cacheNames = "content:articles", allEntries = true)
-    public ContentArticleDto createAdminArticle(AdminArticleUpsertRequest input, String adminSubject) {
+    public ContentArticleDto createAdminArticle(AdminArticleUpsertRequest input, Long adminId) {
         if (input == null) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "参数不能为空");
         }
@@ -136,7 +136,7 @@ public class ContentService {
 
         String author = input.getAuthor();
         if (author == null || author.isBlank()) {
-            author = adminSubject != null && adminSubject.startsWith("admin_") ? adminSubject.substring("admin_".length()) : adminSubject;
+            author = Long.toString(adminId);
         }
         a.setAuthor(author);
 

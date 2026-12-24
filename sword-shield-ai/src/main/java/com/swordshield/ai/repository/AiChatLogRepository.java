@@ -7,5 +7,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface AiChatLogRepository extends JpaRepository<AiChatLog, Long> {
     Page<AiChatLog> findByUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);
-    Page<AiChatLog> findBySessionIdOrderByCreatedAtDesc(String sessionId, Pageable pageable);
+    Page<AiChatLog> findByUserIdAndSessionIdOrderByCreatedAtDesc(Long userId, String sessionId, Pageable pageable);
 }

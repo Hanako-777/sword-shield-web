@@ -1,6 +1,5 @@
 package com.swordshield.content.controller;
 
-import com.swordshield.common.AuthUtils;
 import com.swordshield.content.dto.PosterJobCreateResponse;
 import com.swordshield.content.dto.PosterJobStatusResponse;
 import com.swordshield.content.service.PosterJobService;
@@ -36,10 +35,8 @@ public class PosterController {
     public PosterJobCreateResponse createPosterJob(
             @RequestParam(name = "title") @NotBlank(message = "title 不能为空") String title,
             @RequestParam(name = "subtitle") @NotBlank(message = "subtitle 不能为空") String subtitle,
-            @RequestHeader(name = "Authorization", required = false) String authorization,
-            @RequestHeader(name = "X-Auth-Subject", required = false) String subjectHeader) {
-        String subject = AuthUtils.requireSubject(subjectHeader, authorization);
-        PosterJobCreateResponse res = posterJobService.createJob(subject, title, subtitle);
+            @RequestHeader("X-User-Id") Long userId) {
+        PosterJobCreateResponse res = posterJobService.createJob(userId, title, subtitle);
         log.info("Poster job created: {}", res.getJobId());
         return res;
     }
@@ -48,10 +45,8 @@ public class PosterController {
     @Operation(summary = "查询海报任务状态", description = "根据 jobId 返回任务状态与最终链接（成功时）")
     public PosterJobStatusResponse getPosterJob(
             @PathVariable("jobId") String jobId,
-            @RequestHeader(name = "Authorization", required = false) String authorization,
-            @RequestHeader(name = "X-Auth-Subject", required = false) String subjectHeader) {
-        String subject = AuthUtils.requireSubject(subjectHeader, authorization);
-        return posterJobService.getJobStatus(subject, jobId);
+            @RequestHeader("X-User-Id") Long userId) {
+        return posterJobService.getJobStatus(userId, jobId);
     }
 }
 

@@ -1,6 +1,5 @@
 package com.swordshield.content.service;
 
-import com.swordshield.common.JwtUtil;
 import com.swordshield.content.domain.PosterJob;
 import com.swordshield.content.domain.PosterJobStatus;
 import com.swordshield.content.repository.PosterJobRepository;
@@ -59,11 +58,9 @@ public class PosterJobProcessor {
 
         try {
             byte[] bytes = posterRenderService.renderPng(job.getTitle(), job.getSubtitle());
-            String subject = job.getSubject();
-            String authorization = "Bearer " + JwtUtil.generateToken(subject);
             String filename = "poster-" + jobId + ".png";
 
-            String url = fileServiceClient.uploadAndPresign(bytes, filename, authorization, presignExpireSeconds);
+            String url = fileServiceClient.uploadAndPresign(bytes, filename, job.getOwnerUserId(), presignExpireSeconds);
             if (!StringUtils.hasText(url)) {
                 throw new IllegalStateException("海报上传失败");
             }

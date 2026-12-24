@@ -2,7 +2,9 @@ package com.swordshield.file.rpc;
 
 import com.swordshield.api.file.AssetFileDto;
 import com.swordshield.api.file.rpc.FileInternalRpcService;
-import com.swordshield.common.AuthUtils;
+import com.swordshield.api.common.RpcResult;
+import com.swordshield.common.BusinessException;
+import com.swordshield.common.ErrorCode;
 import com.swordshield.file.service.FileService;
 import org.apache.dubbo.config.annotation.DubboService;
 import org.springframework.util.StringUtils;
@@ -30,19 +32,19 @@ public class FileInternalRpcServiceImpl implements FileInternalRpcService {
      * @param bytes 文件内容的字节数组
      * @param filename 文件原始名称
      * @param contentType 文件MIME类型
-     * @param authorization 认证授权信息
+     * @param ownerUserId 已落库的任务归属用户 ID
      * @param expireSeconds 预签名链接过期时间（秒），如果小于等于0则默认为300秒
      * @return 预签名的文件下载链接
-     * @throws IllegalArgumentException 当文件内容为空或缺少授权信息时抛出
+     * @throws BusinessException 当文件内容为空或缺少文件归属时抛出
      * @throws IllegalStateException 当上传或生成预签名链接失败时抛出
      */
     @Override
-    public String uploadAndPresign(byte[] bytes, String filename, String contentType, String authorization, int expireSeconds) {
+    public RpcResult<String> uploadAndPresign(byte[] bytes, String filename, String contentType, Long ownerUserId, int expireSeconds) {
         if (bytes == null || bytes.length == 0) {
-            throw new IllegalArgumentException("文件内容不能为空");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "文件内容不能为空");
         }
-        if (!StringUtils.hasText(authorization)) {
-            throw new IllegalArgumentException("缺少 Authorization");
+        if (ownerUserId == null || ownerUserId <= 0) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "缺少有效文件归属");
         }
 
         // 设置默认过期时间，如果传入的过期时间小于等于0则使用默认值300秒
@@ -50,7 +52,6 @@ public class FileInternalRpcServiceImpl implements FileInternalRpcService {
         // 设置默认内容类型，如果未指定则使用application/octet-stream
         String resolvedContentType = StringUtils.hasText(contentType) ? contentType : "application/octet-stream";
 
-        Long ownerId = AuthUtils.requireUserIdAllowAdmin(null, authorization);
         String objectName = generateObjectName(filename);
 
         try (InputStream in = new ByteArrayInputStream(bytes)) {
@@ -60,9 +61,9 @@ public class FileInternalRpcServiceImpl implements FileInternalRpcService {
                     resolvedContentType,
                     bytes.length,
                     in,
-                    ownerId
+                    ownerUserId
             );
-            return fileService.presignedGet(meta.getObjectName(), ttl);
+            return RpcResult.ok(fileService.presignedGet(meta.getObjectName(), ttl));
         } catch (Exception e) {
             throw new IllegalStateException("上传或生成预签名链接失败: " + e.getMessage(), e);
         }

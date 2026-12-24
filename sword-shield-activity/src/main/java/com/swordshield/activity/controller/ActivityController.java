@@ -4,7 +4,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import com.swordshield.activity.dto.ActivityRegisterRequest;
 import com.swordshield.activity.service.ActivityService;
-import com.swordshield.common.AuthUtils;
 import com.swordshield.common.PageResult;
 import com.swordshield.api.activity.ActivityDto;
 import org.springframework.data.domain.Page;
@@ -13,8 +12,6 @@ import org.springframework.web.bind.annotation.*;
 import java.util.Map;
 import jakarta.validation.Valid;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
-import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
@@ -49,24 +46,18 @@ public class ActivityController {
     @Operation(summary = "报名活动", description = "需携带用户 JWT，支持指定渠道")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void register(
-                                     @Parameter(in = ParameterIn.HEADER, name = "Authorization", description = "Bearer {token}", required = true)
-                                     @RequestHeader(name = "Authorization", required = false) String authorization,
-                                     @RequestHeader(name = "X-User-Id", required = false) String userIdHeader,
+                                     @RequestHeader("X-User-Id") Long userId,
                                      @Valid @RequestBody ActivityRegisterRequest body) {
         Long activityId = body.getActivityId();
         String channel = body.getChannel() == null || body.getChannel().isBlank() ? "web" : body.getChannel().trim();
-        Long userId = AuthUtils.requireUserId(userIdHeader, authorization);
         service.register(userId, activityId, channel);
     }
 
     @GetMapping("/registration/status")
     @Operation(summary = "报名状态", description = "查询当前用户是否已报名指定活动，需携带用户 JWT")
     public Map<String, Object> registrationStatus(
-            @Parameter(in = ParameterIn.HEADER, name = "Authorization", description = "Bearer {token}", required = true)
-            @RequestHeader(name = "Authorization", required = false) String authorization,
-            @RequestHeader(name = "X-User-Id", required = false) String userIdHeader,
+            @RequestHeader("X-User-Id") Long userId,
             @RequestParam("activityId") Long activityId) {
-        Long userId = AuthUtils.requireUserId(userIdHeader, authorization);
         boolean registered = service.isRegistered(userId, activityId);
         return Map.of("activityId", activityId, "registered", registered);
     }
@@ -94,12 +85,9 @@ public class ActivityController {
     @GetMapping("/my-registrations")
     @Operation(summary = "我的报名记录", description = "需携带用户 JWT，分页返回本人报名的活动")
     public Map<String, Object> myRegistrations(
-            @Parameter(in = ParameterIn.HEADER, name = "Authorization", description = "Bearer {token}", required = true)
-            @RequestHeader(name = "Authorization", required = false) String authorization,
-            @RequestHeader(name = "X-User-Id", required = false) String userIdHeader,
+            @RequestHeader("X-User-Id") Long userId,
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "10") int size) {
-        Long userId = AuthUtils.requireUserId(userIdHeader, authorization);
         Page<Map<String, Object>> p = service.getMyRegisteredActivities(userId, page, size);
         return Map.of(
                 "items", p.getContent(),

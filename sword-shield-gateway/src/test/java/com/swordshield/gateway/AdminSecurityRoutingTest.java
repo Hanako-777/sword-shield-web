@@ -56,7 +56,7 @@ import org.springframework.test.context.DynamicPropertySource;
         "management.tracing.sampling.probability=0"
 })
 class AdminSecurityRoutingTest {
-    private static final AtomicInteger FILE_REQUESTS = new AtomicInteger();
+    private static final AtomicInteger BUSINESS_REQUESTS = new AtomicInteger();
     private static HttpServer upstream;
     private static JwtEncoder jwtEncoder;
 
@@ -96,11 +96,12 @@ class AdminSecurityRoutingTest {
             reply(exchange, 200, "{\"refresh\":true}");
         });
         upstream.createContext("/api/content", exchange -> reply(exchange, 200, "{\"content\":true}"));
-        upstream.createContext("/api/file/upload", AdminSecurityRoutingTest::uploadedFile);
+        upstream.createContext("/api/activity/register", AdminSecurityRoutingTest::forwardedBusinessRequest);
+        upstream.createContext("/api/content/admin/articles", AdminSecurityRoutingTest::forwardedBusinessRequest);
         upstream.start();
 
         String upstreamUri = "http://127.0.0.1:" + upstream.getAddress().getPort();
-        for (String service : new String[]{"identity", "content", "file"}) {
+        for (String service : new String[]{"identity", "content", "activity"}) {
             registry.add("spring.cloud.discovery.client.simple.instances.sword-shield-" + service + "[0].uri",
                     () -> upstreamUri);
         }
@@ -156,7 +157,7 @@ class AdminSecurityRoutingTest {
     @Test
     void traceIsPreservedOnRejection() throws Exception {
         String traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
-        var denied = send("POST", "/api/admin/file/upload", "traceparent",
+        var denied = send("POST", "/api/content/admin/articles", "traceparent",
                 "00-" + traceId + "-00f067aa0ba902b7-00", "Origin", "http://localhost:5173");
         assertThat(denied.statusCode()).isEqualTo(401);
         assertThat(denied.headers().firstValue("X-Trace-Id")).hasValue(traceId);
@@ -180,28 +181,28 @@ class AdminSecurityRoutingTest {
     }
 
     @Test
-    void adminWriteRequiresSessionAndCsrfBeforeForwardingOneUpload() throws Exception {
-        String upload = "/api/admin/file/upload";
+    void adminWriteRequiresSessionAndCsrfBeforeForwarding() throws Exception {
+        String writePath = "/api/content/admin/articles";
         // 1. 会话校验拒绝或 Identity 不可用时，业务服务均收不到上传。
-        int uploadsBefore = FILE_REQUESTS.get();
-        assertThat(send("POST", upload, "Authorization", "Bearer " + userToken("21", "sword-shield-portal-api", Instant.now()), "Origin", "http://localhost:5173").statusCode())
+        int requestsBefore = BUSINESS_REQUESTS.get();
+        assertThat(send("POST", writePath, "Authorization", "Bearer " + userToken("21", "sword-shield-portal-api", Instant.now()), "Origin", "http://localhost:5173").statusCode())
                 .isEqualTo(401);
-        assertThat(send("POST", upload, "Cookie", "admin_session=stale", "Origin", "http://localhost:5173").statusCode()).isEqualTo(401);
-        var invalidCsrf = send("POST", upload, "Cookie", "admin_session=valid", "Origin", "http://localhost:5173");
+        assertThat(send("POST", writePath, "Cookie", "admin_session=stale", "Origin", "http://localhost:5173").statusCode()).isEqualTo(401);
+        var invalidCsrf = send("POST", writePath, "Cookie", "admin_session=valid", "Origin", "http://localhost:5173");
         assertThat(invalidCsrf.statusCode()).isEqualTo(403);
         assertThat(invalidCsrf.body()).contains("FORBIDDEN", "请求校验失败，请刷新页面后重试");
-        var disabled = send("POST", upload, "Cookie", "admin_session=disabled",
+        var disabled = send("POST", writePath, "Cookie", "admin_session=disabled",
                 "X-CSRF-Token", "proof", "Origin", "http://localhost:5173");
         assertThat(disabled.statusCode()).isEqualTo(403);
         assertThat(disabled.body()).contains("\"code\":\"ACCOUNT_DISABLED\"");
-        var unavailable = send("POST", upload, "Cookie", "admin_session=offline", "Origin", "http://localhost:5173");
+        var unavailable = send("POST", writePath, "Cookie", "admin_session=offline", "Origin", "http://localhost:5173");
         assertThat(unavailable.statusCode()).isEqualTo(503);
         assertThat(unavailable.body()).contains("SERVICE_UNAVAILABLE");
 
-        var internal = send("POST", upload, "Cookie", "admin_session=error500", "Origin", "http://localhost:5173");
+        var internal = send("POST", writePath, "Cookie", "admin_session=error500", "Origin", "http://localhost:5173");
         assertThat(internal.statusCode()).isEqualTo(500);
         assertThat(internal.body()).contains("INTERNAL_ERROR").doesNotContain("private-db-host");
-        var timedOut = send("POST", upload, "Cookie", "admin_session=timeout", "Origin", "http://localhost:5173");
+        var timedOut = send("POST", writePath, "Cookie", "admin_session=timeout", "Origin", "http://localhost:5173");
         assertThat(timedOut.statusCode()).isEqualTo(504);
         assertThat(timedOut.body()).contains("GATEWAY_TIMEOUT");
 
@@ -210,53 +211,51 @@ class AdminSecurityRoutingTest {
                 "notfound", "disconnect", "bad-json", "empty200", "missing-id", "invalid-id", "zero-id",
                 "empty-roles", "bad-forbidden"
         }) {
-            var badGateway = send("POST", upload, "Cookie", "admin_session=" + badSession, "Origin", "http://localhost:5173");
+            var badGateway = send("POST", writePath, "Cookie", "admin_session=" + badSession, "Origin", "http://localhost:5173");
             assertThat(badGateway.statusCode()).as("session=%s", badSession).isEqualTo(502);
             assertThat(badGateway.body()).contains("\"code\":\"BAD_GATEWAY\"");
         }
-        var nonAdmin = send("POST", upload, "Cookie", "admin_session=no-admin-role", "Origin", "http://localhost:5173");
+        var nonAdmin = send("POST", writePath, "Cookie", "admin_session=no-admin-role", "Origin", "http://localhost:5173");
         assertThat(nonAdmin.statusCode()).isEqualTo(403);
         assertThat(nonAdmin.body()).contains("\"code\":\"FORBIDDEN\"");
-        assertThat(FILE_REQUESTS.get()).isEqualTo(uploadsBefore);
+        assertThat(BUSINESS_REQUESTS.get()).isEqualTo(requestsBefore);
 
         // 2. 通过校验后沿用文件服务原路由，身份来自 Identity，认证凭证留在网关。
-        var response = send("POST", upload, "Cookie", "admin_session=valid", "X-CSRF-Token", "proof",
+        var response = send("POST", writePath, "Cookie", "admin_session=valid", "X-CSRF-Token", "proof",
                 "Origin", "http://localhost:5173", "Authorization", "Bearer stale", "X-Admin-Id", "external",
                 "X-Admin-Roles", "external", "X-User-Id", "external");
         assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(response.body()).isEqualTo("{\"upload\":\"admin_42/42/ADMIN/42\"}");
-        assertThat(FILE_REQUESTS.get()).isEqualTo(uploadsBefore + 1);
+        assertThat(response.body()).isEqualTo("{\"identity\":\"42/ADMIN/null\"}");
+        assertThat(BUSINESS_REQUESTS.get()).isEqualTo(requestsBefore + 1);
     }
 
     @Test
-    void portalReadsAndUploadsKeepTheirOriginalAuthenticationRules() throws Exception {
+    void portalReadsAndWritesUseTheirAuthenticationRules() throws Exception {
         // 1. 公开读取照常开放，资料和媒体的写操作属于后台链。
         assertThat(send("GET", "/api/content/materials").statusCode()).isEqualTo(200);
         assertThat(send("GET", "/api/content/media/item").statusCode()).isEqualTo(200);
         Instant now = Instant.now();
         String userToken = "Bearer " + userToken("21", "sword-shield-portal-api", now);
-        assertThat(send("POST", "/api/content/material", "Authorization", userToken, "Origin", "http://localhost:5173").statusCode()).isEqualTo(401);
-        assertThat(send("DELETE", "/api/content/media/1", "Authorization", userToken, "Origin", "http://localhost:5173").statusCode()).isEqualTo(401);
         assertThat(send("GET", "/internal/admin/auth/verify", "Authorization", userToken, "Origin", "http://localhost:5173").statusCode())
                 .isEqualTo(403);
 
         // 2. 已过期或不符合用户 AT 声明的令牌，均由网关提前拒绝。
-        int uploadsBefore = FILE_REQUESTS.get();
+        int requestsBefore = BUSINESS_REQUESTS.get();
         for (String invalid : List.of(
                 userToken("21", "sword-shield-portal-api", now.minusSeconds(700)),
                 userToken("21", "other-api", now),
                 userToken("admin_42", "sword-shield-portal-api", now),
                 "invalid.jwt.token")) {
-            var denied = send("POST", "/api/file/upload", "Authorization", "Bearer " + invalid, "Origin", "http://localhost:5173");
+            var denied = send("POST", "/api/activity/register", "Authorization", "Bearer " + invalid, "Origin", "http://localhost:5173");
             assertThat(denied.statusCode()).isEqualTo(401);
             assertThat(denied.body()).contains("\"code\":\"ACCESS_TOKEN_INVALID\"");
         }
-        assertThat(FILE_REQUESTS.get()).isEqualTo(uploadsBefore);
+        assertThat(BUSINESS_REQUESTS.get()).isEqualTo(requestsBefore);
         assertThat(send("POST", "/api/ai/chat", "Origin", "http://localhost:5173").statusCode()).isEqualTo(401);
-        var response = send("POST", "/api/file/upload", "Authorization", userToken, "Cookie", "admin_session=valid",
+        var response = send("POST", "/api/activity/register", "Authorization", userToken, "Cookie", "admin_session=valid",
                 "X-Admin-Id", "external", "X-Admin-Roles", "external", "Origin", "http://localhost:5173");
         assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(response.body()).isEqualTo("{\"upload\":\"21/null/null/21\"}");
+        assertThat(response.body()).isEqualTo("{\"identity\":\"null/null/21\"}");
     }
 
     /** 用测试私钥签发指定受众和时间的 JWT，供真实网关验证。 */
@@ -270,18 +269,18 @@ class AdminSecurityRoutingTest {
     /** 真实网关在转发和远程认证之前统一拒绝不可信的浏览器写请求。 */
     @Test
     void checksBrowserWriteOriginBeforeForwarding() throws Exception {
-        String upload = "/api/admin/file/upload";
-        int uploadsBefore = FILE_REQUESTS.get();
-        var denied = send("POST", upload, "Origin", "https://evil.example",
+        String writePath = "/api/content/admin/articles";
+        int requestsBefore = BUSINESS_REQUESTS.get();
+        var denied = send("POST", writePath, "Origin", "https://evil.example",
                 "Referer", "http://localhost:5173/admin", "Cookie", "admin_session=valid", "X-CSRF-Token", "proof");
         assertThat(denied.statusCode()).isEqualTo(403);
         assertThat(denied.body()).contains("FORBIDDEN", "请求来源不可信");
-        assertThat(send("POST", upload, "Cookie", "admin_session=valid", "X-CSRF-Token", "proof").statusCode()).isEqualTo(403);
-        assertThat(FILE_REQUESTS.get()).isEqualTo(uploadsBefore);
-        var allowed = send("POST", upload, "Referer", "http://localhost:5173/admin/file",
+        assertThat(send("POST", writePath, "Cookie", "admin_session=valid", "X-CSRF-Token", "proof").statusCode()).isEqualTo(403);
+        assertThat(BUSINESS_REQUESTS.get()).isEqualTo(requestsBefore);
+        var allowed = send("POST", writePath, "Referer", "http://localhost:5173/admin/file",
                 "Cookie", "admin_session=valid", "X-CSRF-Token", "proof");
         assertThat(allowed.statusCode()).isEqualTo(200);
-        assertThat(FILE_REQUESTS.get()).isEqualTo(uploadsBefore + 1);
+        assertThat(BUSINESS_REQUESTS.get()).isEqualTo(requestsBefore + 1);
     }
 
     /** 发出真实 HTTP 请求，验证安全链和 Gateway 路由同时生效。 */
@@ -357,18 +356,18 @@ class AdminSecurityRoutingTest {
         reply(exchange, 200, "{\"auth\":\"" + path.substring(path.lastIndexOf('/') + 1) + "\"}");
     }
 
-    /** 回传收到的身份头，检查上传路由和凭证剥离。 */
-    private static void uploadedFile(HttpExchange exchange) throws IOException {
-        FILE_REQUESTS.incrementAndGet();
+    /** 回传收到的身份头，检查认证结果和凭证剥离。 */
+    private static void forwardedBusinessRequest(HttpExchange exchange) throws IOException {
+        BUSINESS_REQUESTS.incrementAndGet();
         var headers = exchange.getRequestHeaders();
-        if (!exchange.getRequestURI().getPath().equals("/api/file/upload") || headers.containsKey("Cookie")
+        if (headers.containsKey("X-Auth-Subject") || headers.containsKey("X-Auth-Verified") || headers.containsKey("Cookie")
                 || headers.containsKey("Authorization") || headers.containsKey("X-CSRF-Token")) {
             reply(exchange, 400, "{}");
             return;
         }
-        String identity = String.join("/", headers.getFirst("X-Auth-Subject"), headers.getFirst("X-Admin-Id"),
+        String identity = String.join("/", headers.getFirst("X-Admin-Id"),
                 headers.getFirst("X-Admin-Roles"), headers.getFirst("X-User-Id"));
-        reply(exchange, 200, "{\"upload\":\"" + identity + "\"}");
+        reply(exchange, 200, "{\"identity\":\"" + identity + "\"}");
     }
 
     /** 返回 JSON 响应，供真实网关读取或转发。 */

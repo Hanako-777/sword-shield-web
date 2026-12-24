@@ -64,11 +64,7 @@ public class SecurityConfig {
     @Order(1)
     public SecurityWebFilterChain adminSecurityWebFilterChain(ServerHttpSecurity http, GatewaySecurityProperties props,
             WebClient.Builder webClient, ReactorLoadBalancerExchangeFilterFunction loadBalancer) {
-        // 1. 先选中后台路径，资料和媒体的旧写入口也纳入本链。
-        var adminPaths = ServerWebExchangeMatchers.matchers(
-                ServerWebExchangeMatchers.pathMatchers(props.getAdminPaths().toArray(String[]::new)),
-                ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/api/content/material", "/api/content/media"),
-                ServerWebExchangeMatchers.pathMatchers(HttpMethod.DELETE, "/api/content/material/**", "/api/content/media/**"));
+        var adminPaths = ServerWebExchangeMatchers.pathMatchers(props.getAdminPaths().toArray(String[]::new));
         var identityEndpoints = ServerWebExchangeMatchers.matchers(
                 ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/api/admin/auth/login", "/api/admin/auth/logout"),
                 ServerWebExchangeMatchers.pathMatchers(HttpMethod.GET, "/api/admin/auth/me"));

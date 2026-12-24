@@ -34,10 +34,7 @@ public class PosterJobService {
         this.dispatchRetryService = dispatchRetryService;
     }
 
-    public PosterJobCreateResponse createJob(String subject, String title, String subtitle) {
-        if (!StringUtils.hasText(subject)) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED);
-        }
+    public PosterJobCreateResponse createJob(Long ownerUserId, String title, String subtitle) {
         if (!StringUtils.hasText(title)) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "title 不能为空");
         }
@@ -50,7 +47,7 @@ public class PosterJobService {
 
         PosterJob job = new PosterJob();
         job.setId(jobId);
-        job.setSubject(subject.trim());
+        job.setOwnerUserId(ownerUserId);
         job.setTitle(title.trim());
         job.setSubtitle(subtitle.trim());
         job.setStatus(PosterJobStatus.PENDING);
@@ -65,16 +62,13 @@ public class PosterJobService {
         return new PosterJobCreateResponse(jobId);
     }
 
-    public PosterJobStatusResponse getJobStatus(String subject, String jobId) {
-        if (!StringUtils.hasText(subject)) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED);
-        }
+    public PosterJobStatusResponse getJobStatus(Long ownerUserId, String jobId) {
         if (!StringUtils.hasText(jobId)) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "jobId 不能为空");
         }
 
         PosterJob job = posterJobRepository.findById(jobId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-        if (!subject.trim().equals(job.getSubject())) {
+        if (!ownerUserId.equals(job.getOwnerUserId())) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "无权限访问该任务");
         }
 

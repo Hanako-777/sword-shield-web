@@ -2,7 +2,6 @@ package com.swordshield.ai.controller;
 
 import com.swordshield.ai.config.AiProperties;
 import com.swordshield.ai.service.AiService;
-import com.swordshield.common.AuthUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.*;
@@ -25,10 +24,9 @@ public class AiController {
     @PostMapping("/chat")
     @Operation(summary = "智能问答", description = "需登录；记录 userId，便于运营分析")
     public Map<String, Object> chat(
-            @RequestHeader(value = "X-User-Id", required = false) String userIdHeader,
-            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @RequestHeader("X-User-Id") Long userId,
             @RequestBody Map<String, String> body) {
-        return service.chat(resolveUserId(userIdHeader, authorization),
+        return service.chat(userId,
                 body.get("sessionId"), body.get("message"));
     }
 
@@ -54,28 +52,10 @@ public class AiController {
     @GetMapping("/history")
     @Operation(summary = "问答历史", description = "按 sessionId 或当前用户查询最近问答")
     public List<?> history(
-            @RequestHeader(value = "X-User-Id", required = false) String userIdHeader,
-            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @RequestHeader("X-User-Id") Long userId,
             @RequestParam(value = "sessionId", required = false) String sessionId,
             @RequestParam(value = "size", defaultValue = "20") int size) {
-        return service.history(resolveUserId(userIdHeader, authorization), sessionId, size);
+        return service.history(userId, sessionId, size);
     }
 
-    private Long resolveUserId(String userIdHeader, String authorization) {
-        if (userIdHeader != null && !userIdHeader.isBlank()) {
-            try {
-                return Long.parseLong(userIdHeader.trim());
-            } catch (NumberFormatException ignored) {
-                // fall through to JWT
-            }
-        }
-        if (authorization != null && !authorization.isBlank()) {
-            try {
-                return AuthUtils.requireUserId(authorization);
-            } catch (Exception ignored) {
-                return null;
-            }
-        }
-        return null;
-    }
 }

@@ -3,11 +3,8 @@ package com.swordshield.activity.controller;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import com.swordshield.activity.service.ActivityAdminService;
-import com.swordshield.common.AuthUtils;
 import com.swordshield.api.activity.ActivityDto;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
-import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.data.domain.Page;
 import org.springframework.web.bind.annotation.*;
@@ -27,22 +24,16 @@ public class AdminActivityController {
     @GetMapping
     @Operation(summary = "全部活动列表", description = "管理员查询全部活动")
     public java.util.List<ActivityDto> getAll(
-            @Parameter(in = ParameterIn.HEADER, name = "Authorization", description = "Bearer {admin_token}", required = true)
-            @RequestHeader(name = "Authorization", required = false) String authorization,
-            @RequestHeader(name = "X-Auth-Subject", required = false) String subjectHeader) {
-        AuthUtils.requireAdminSubject(subjectHeader, authorization);
+            @RequestHeader("X-Admin-Id") Long adminId) {
         return activityService.getAll();
     }
 
     @GetMapping("/list")
     @Operation(summary = "分页查询活动", description = "管理员分页查询活动列表")
     public Map<String, Object> list(
-            @Parameter(in = ParameterIn.HEADER, name = "Authorization", description = "Bearer {admin_token}", required = true)
-            @RequestHeader(name = "Authorization", required = false) String authorization,
-            @RequestHeader(name = "X-Auth-Subject", required = false) String subjectHeader,
+            @RequestHeader("X-Admin-Id") Long adminId,
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "10") int size) {
-        AuthUtils.requireAdminSubject(subjectHeader, authorization);
         Page<ActivityDto> p = activityService.list(page, size);
         return Map.of(
                 "items", p.getContent(),
@@ -55,34 +46,25 @@ public class AdminActivityController {
     @GetMapping("/{id}")
     @Operation(summary = "活动详情（管理员）", description = "根据 ID 查询活动详情")
     public ActivityDto get(
-            @Parameter(in = ParameterIn.HEADER, name = "Authorization", description = "Bearer {admin_token}", required = true)
-            @RequestHeader(name = "Authorization", required = false) String authorization,
-            @RequestHeader(name = "X-Auth-Subject", required = false) String subjectHeader,
+            @RequestHeader("X-Admin-Id") Long adminId,
             @PathVariable("id") Long id) {
-        AuthUtils.requireAdminSubject(subjectHeader, authorization);
         return activityService.getById(id);
     }
 
     @PostMapping
     @Operation(summary = "创建活动", description = "管理员创建新活动")
     public ActivityDto create(
-            @Parameter(in = ParameterIn.HEADER, name = "Authorization", description = "Bearer {admin_token}", required = true)
-            @RequestHeader(name = "Authorization", required = false) String authorization,
-            @RequestHeader(name = "X-Auth-Subject", required = false) String subjectHeader,
+            @RequestHeader("X-Admin-Id") Long adminId,
             @RequestBody ActivityDto activity) {
-        AuthUtils.requireAdminSubject(subjectHeader, authorization);
         return activityService.create(activity);
     }
 
     @PutMapping("/{id}")
     @Operation(summary = "更新活动", description = "管理员修改活动信息")
     public ActivityDto update(
-            @Parameter(in = ParameterIn.HEADER, name = "Authorization", description = "Bearer {admin_token}", required = true)
-            @RequestHeader(name = "Authorization", required = false) String authorization,
-            @RequestHeader(name = "X-Auth-Subject", required = false) String subjectHeader,
+            @RequestHeader("X-Admin-Id") Long adminId,
             @PathVariable("id") Long id,
             @RequestBody ActivityDto activity) {
-        AuthUtils.requireAdminSubject(subjectHeader, authorization);
         return activityService.update(id, activity);
     }
 
@@ -90,11 +72,8 @@ public class AdminActivityController {
     @Operation(summary = "删除活动", description = "管理员删除活动")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(
-            @Parameter(in = ParameterIn.HEADER, name = "Authorization", description = "Bearer {admin_token}", required = true)
-            @RequestHeader(name = "Authorization", required = false) String authorization,
-            @RequestHeader(name = "X-Auth-Subject", required = false) String subjectHeader,
+            @RequestHeader("X-Admin-Id") Long adminId,
             @PathVariable("id") Long id) {
-        AuthUtils.requireAdminSubject(subjectHeader, authorization);
         activityService.delete(id);
     }
 }

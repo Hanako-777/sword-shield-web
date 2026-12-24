@@ -1,5 +1,7 @@
 package com.swordshield.api.file.rpc;
 
+import com.swordshield.api.common.RpcResult;
+
 /**
  * 文件服务内部 RPC 接口。
  *
@@ -12,8 +14,8 @@ public interface FileInternalRpcService {
      * @param bytes         文件内容
      * @param filename      原始文件名（用于保留扩展名）
      * @param contentType   MIME 类型，可为空
-     * @param authorization 用户或服务 JWT（用于鉴权与归属）
+     * @param ownerUserId   已落库的任务归属用户 ID
      * @param expireSeconds 预签名有效期（秒）
      */
-    String uploadAndPresign(byte[] bytes, String filename, String contentType, String authorization, int expireSeconds);
+    RpcResult<String> uploadAndPresign(byte[] bytes, String filename, String contentType, Long ownerUserId, int expireSeconds);
 }

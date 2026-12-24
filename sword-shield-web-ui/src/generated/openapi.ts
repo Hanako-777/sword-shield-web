@@ -1677,6 +1677,22 @@ export interface paths {
             };
         };
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/admin/materials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
         /** 新建资料 */
         post: {
             parameters: {
@@ -1711,7 +1727,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/content/material/{id}": {
+    "/api/content/admin/materials/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1784,6 +1800,22 @@ export interface paths {
                 default: components["responses"]["Failure"];
             };
         };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/admin/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
         put?: never;
         /** 创建媒体素材 */
         post: {
@@ -1899,7 +1931,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/content/media/{id}": {
+    "/api/content/admin/media/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3495,7 +3527,8 @@ export interface components {
             bucket?: string;
             contentType?: string;
             size?: number;
-            ownerId?: number;
+            /** @description 归属普通用户的 ID。后台公共资源没有普通用户归属。 */
+            ownerId?: number | null;
             /** Format: date-time */
             createdAt?: string;
             originalName?: string;

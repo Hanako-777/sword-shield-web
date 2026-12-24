@@ -2,7 +2,6 @@ package com.swordshield.interaction.controller;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ResponseStatus;
-import com.swordshield.common.AuthUtils;
 import com.swordshield.common.PageResult;
 import com.swordshield.interaction.dto.CommentDto;
 import com.swordshield.interaction.dto.CommentCreateRequest;
@@ -13,8 +12,6 @@ import org.springframework.web.bind.annotation.*;
 import java.util.Map;
 import jakarta.validation.Valid;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
-import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
@@ -38,22 +35,16 @@ public class InteractionController {
     @Operation(summary = "发表评论", description = "需携带用户 JWT")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void post(
-                                 @Parameter(in = ParameterIn.HEADER, name = "Authorization", description = "Bearer {token}", required = true)
-                                 @RequestHeader(name = "Authorization", required = false) String authorization,
-                                 @RequestHeader(name = "X-User-Id", required = false) String userIdHeader,
+                                 @RequestHeader("X-User-Id") Long userId,
                                  @Valid @RequestBody CommentCreateRequest body) {
-        Long userId = AuthUtils.requireUserId(userIdHeader, authorization);
         service.postComment(userId, body.getTargetType(), body.getTargetId(), body.getContent());
     }
 
     @PostMapping("/like")
     @Operation(summary = "点赞", description = "需携带用户 JWT，返回最新点赞数")
     public Map<String, Long> like(
-                                            @Parameter(in = ParameterIn.HEADER, name = "Authorization", description = "Bearer {token}", required = true)
-                                            @RequestHeader(name = "Authorization", required = false) String authorization,
-                                            @RequestHeader(name = "X-User-Id", required = false) String userIdHeader,
+                                            @RequestHeader("X-User-Id") Long userId,
                                             @Valid @RequestBody TargetActionRequest body) {
-        Long userId = AuthUtils.requireUserId(userIdHeader, authorization);
         long count = service.like(userId, body.getTargetType(), body.getTargetId());
         return Map.of("count", count);
     }
@@ -61,11 +52,8 @@ public class InteractionController {
     @PostMapping("/unlike")
     @Operation(summary = "取消点赞", description = "需携带用户 JWT，返回最新点赞数")
     public Map<String, Long> unlike(
-                                               @Parameter(in = ParameterIn.HEADER, name = "Authorization", description = "Bearer {token}", required = true)
-                                               @RequestHeader(name = "Authorization", required = false) String authorization,
-                                               @RequestHeader(name = "X-User-Id", required = false) String userIdHeader,
+                                               @RequestHeader("X-User-Id") Long userId,
                                               @Valid @RequestBody TargetActionRequest body) {
-        Long userId = AuthUtils.requireUserId(userIdHeader, authorization);
         long count = service.unlike(userId, body.getTargetType(), body.getTargetId());
         return Map.of("count", count);
     }
@@ -74,11 +62,8 @@ public class InteractionController {
     @Operation(summary = "分享", description = "记录用户分享行为，需携带 JWT")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void share(
-                                  @Parameter(in = ParameterIn.HEADER, name = "Authorization", description = "Bearer {token}", required = true)
-                                  @RequestHeader(name = "Authorization", required = false) String authorization,
-                                  @RequestHeader(name = "X-User-Id", required = false) String userIdHeader,
+                                  @RequestHeader("X-User-Id") Long userId,
                                   @Valid @RequestBody ShareRequest body) {
-        Long userId = AuthUtils.requireUserId(userIdHeader, authorization);
         String channel = body.getChannel() == null || body.getChannel().isBlank() ? "link" : body.getChannel().trim();
         service.share(userId, body.getTargetType(), body.getTargetId(), channel);
     }
@@ -94,13 +79,10 @@ public class InteractionController {
     @GetMapping("/likes/state")
     @Operation(summary = "点赞状态查询", description = "查询当前用户是否已点赞，并返回点赞总数（需携带用户 JWT）")
     public Map<String, Object> likeState(
-            @Parameter(in = ParameterIn.HEADER, name = "Authorization", description = "Bearer {token}", required = true)
-            @RequestHeader(name = "Authorization", required = false) String authorization,
-            @RequestHeader(name = "X-User-Id", required = false) String userIdHeader,
+            @RequestHeader("X-User-Id") Long userId,
             @RequestParam("targetType") String targetType,
             @RequestParam("targetId") Long targetId
     ) {
-        Long userId = AuthUtils.requireUserId(userIdHeader, authorization);
         boolean liked = service.isLiked(userId, targetType, targetId);
         long count = service.countLikes(targetType, targetId);
         return Map.of("liked", liked, "count", count);

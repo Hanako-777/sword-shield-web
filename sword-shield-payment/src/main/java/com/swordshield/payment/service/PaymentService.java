@@ -129,7 +129,8 @@ public class PaymentService {
         return orderRepo.findByUserIdOrderByCreatedAtDesc(userId, pageable);
     }
 
-    public List<PaymentCallbackLog> callbackLogs(String orderNo) {
+    public List<PaymentCallbackLog> callbackLogs(Long userId, String orderNo) {
+        ownedOrder(userId, orderNo);
         return callbackRepo.findByOrderNoOrderByCreatedAtDesc(orderNo);
     }
 

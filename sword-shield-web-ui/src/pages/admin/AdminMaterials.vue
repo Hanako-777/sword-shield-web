@@ -105,7 +105,7 @@
  *
  * 依赖接口（部分）：
  * - POST `/admin/file/upload`
- * - POST `/content/material`、GET `/content/materials`、DELETE `/content/material/:id`
+ * - POST `/content/admin/materials`、GET `/content/materials`、DELETE `/content/admin/materials/:id`
  * - GET `/file/presigned`
  */
 import { ref, reactive, onMounted } from 'vue'
@@ -161,7 +161,7 @@ async function submitMaterial() {
       size: uploadData.size
     }
 
-    await adminApi.post('/content/material', payload)
+    await adminApi.post('/content/admin/materials', payload)
     ElMessage.success('资料发布成功')
     resetForm()
     loadMaterials(1)
@@ -225,7 +225,7 @@ async function deleteMaterial(row: any) {
       }
     )
 
-    await adminApi.delete(`/content/material/${row.id}`)
+    await adminApi.delete(`/content/admin/materials/${row.id}`)
     ElMessage.success('资料删除成功')
     loadMaterials(1)
   } catch (error: any) {

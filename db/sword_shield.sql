@@ -175,7 +175,7 @@ CREATE TABLE `media_asset` (
 DROP TABLE IF EXISTS `poster_job`;
 CREATE TABLE `poster_job` (
   `id` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '任务ID',
-  `subject` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '任务归属主体(用户subject)',
+  `owner_user_id` bigint(20) NOT NULL COMMENT '创建任务的用户 ID',
   `title` varchar(200) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '海报标题',
   `subtitle` varchar(200) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '海报副标题',
   `status` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '状态: PENDING/PROCESSING/SUCCESS/FAILED',

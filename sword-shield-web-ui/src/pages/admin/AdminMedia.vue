@@ -204,7 +204,7 @@
  *
  * 依赖接口（部分）：
  * - POST `/admin/file/upload`
- * - POST `/content/media`、GET `/content/media`、DELETE `/content/media/:id`
+ * - POST `/content/admin/media`、GET `/content/media`、DELETE `/content/admin/media/:id`
  * - GET `/content/articles`（用于关联文章下拉）
  * - GET `/file/presigned`
  */
@@ -278,7 +278,7 @@ async function submitMedia() {
       articleId: form.articleId
     }
 
-    await adminApi.post('/content/media', mediaData)
+    await adminApi.post('/content/admin/media', mediaData)
     ElMessage.success('媒体发布成功！')
     resetForm()
     loadMedia(1)
@@ -370,7 +370,7 @@ async function deleteMedia(row: any) {
       }
     )
 
-    await adminApi.delete(`/content/media/${row.id}`)
+    await adminApi.delete(`/content/admin/media/${row.id}`)
     ElMessage.success('媒体删除成功')
     loadMedia(1)
   } catch (error: any) {

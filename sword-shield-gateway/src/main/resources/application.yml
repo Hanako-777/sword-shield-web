@@ -30,7 +30,6 @@ gateway:
       - /api/content/exhibitor**
       - /api/content/achievements**
       - /api/content/achievement**
-      - /api/content/poster**
       - /api/file/presigned**
       - /api/interaction/comments**
       - /api/interaction/likes/count**
@@ -73,8 +72,6 @@ spring:
           predicates:
             - Path=/api/admin/file/upload
             - Method=POST
-          filters:
-            - SetPath=/api/file/upload
         - id: file
           uri: lb://sword-shield-file
           predicates:

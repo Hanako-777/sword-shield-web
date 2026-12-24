@@ -367,3 +367,10 @@ mvn -pl sword-shield-identity -am test "-Dlogin.test.redis.port=16380" "-Dsessio
 
 ### 链路 trace 重复 / trace 不一致
 - 如果使用 Javaagent：建议 `MANAGEMENT_TRACING_ENABLED=false`（脚本 `scripts/run-with-otel-agent.sh` 默认会设置）避免双重埋点
+
+
+## 阶段 8 的服务入口与海报表
+
+浏览器只访问 Nginx 或 Gateway。Identity 的内部验权、各业务服务 HTTP 端口、Dubbo 和 Nacos 放在受信网络内。宿主机启动 Java 服务时，Compose 不会替 Java 进程限制 TCP 访问范围，应通过宿主机防火墙限制业务端口。容器部署时同样只发布对外入口；业务 HTTP 和 Dubbo 不映射公网端口。仓库里仍引用旧管理模块的 K8s 和 Helm 样例需要按当前服务清单核对后再使用。
+
+新建开发数据库时，使用 db/sword_shield.sql 中的 owner_user_id 定义。已经有旧版 poster_job.subject 的开发库，先确认旧任务数据如何处理再调整表结构。应用不会读取两套列，也不会自动删除已有表或任务。

@@ -114,10 +114,7 @@ public class AiService {
     public List<AiChatLog> history(Long userId, String sessionId, int size) {
         PageRequest page = PageRequest.of(0, Math.min(50, Math.max(1, size)));
         if (sessionId != null && !sessionId.isBlank()) {
-            return logRepo.findBySessionIdOrderByCreatedAtDesc(sessionId, page).getContent();
-        }
-        if (userId == null) {
-            return List.of();
+            return logRepo.findByUserIdAndSessionIdOrderByCreatedAtDesc(userId, sessionId, page).getContent();
         }
         return logRepo.findByUserIdOrderByCreatedAtDesc(userId, page).getContent();
     }

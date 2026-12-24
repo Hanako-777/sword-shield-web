@@ -1,6 +1,5 @@
 package com.swordshield.payment.controller;
 
-import com.swordshield.common.AuthUtils;
 import com.swordshield.payment.domain.PaymentCallbackLog;
 import com.swordshield.payment.domain.PaymentOrder;
 import com.swordshield.payment.domain.PaymentProduct;
@@ -33,10 +32,8 @@ public class PaymentController {
     @PostMapping("/orders")
     @Operation(summary = "创建订单", description = "需登录")
     public PaymentOrder create(
-            @RequestHeader(value = "X-User-Id", required = false) String userIdHeader,
-            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @RequestHeader("X-User-Id") Long userId,
             @RequestBody Map<String, Object> body) {
-        Long userId = AuthUtils.requireUserId(userIdHeader, authorization);
         Long productId = ((Number) body.get("productId")).longValue();
         String channel = (String) body.get("channel");
         return service.createOrder(userId, productId, channel);
@@ -45,11 +42,9 @@ public class PaymentController {
     @GetMapping("/orders")
     @Operation(summary = "我的订单", description = "需登录，按时间倒序")
     public Map<String, Object> myOrders(
-            @RequestHeader(value = "X-User-Id", required = false) String userIdHeader,
-            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @RequestHeader("X-User-Id") Long userId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        Long userId = AuthUtils.requireUserId(userIdHeader, authorization);
         Page<PaymentOrder> p = service.myOrders(userId, page, size);
         return Map.of(
                 "items", p.getContent(),
@@ -62,29 +57,26 @@ public class PaymentController {
     @GetMapping("/orders/{orderNo}")
     @Operation(summary = "订单详情", description = "需登录且只能查看自己的订单")
     public PaymentOrder detail(
-            @RequestHeader(value = "X-User-Id", required = false) String userIdHeader,
-            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @RequestHeader("X-User-Id") Long userId,
             @PathVariable String orderNo) {
-        return service.getOrder(AuthUtils.requireUserId(userIdHeader, authorization), orderNo);
+        return service.getOrder(userId, orderNo);
     }
 
     @PostMapping("/orders/{orderNo}/pay")
     @Operation(summary = "发起支付", description = "返回模拟收银台信息")
     public Map<String, Object> pay(
-            @RequestHeader(value = "X-User-Id", required = false) String userIdHeader,
-            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @RequestHeader("X-User-Id") Long userId,
             @PathVariable String orderNo) {
-        return service.initiatePay(AuthUtils.requireUserId(userIdHeader, authorization), orderNo);
+        return service.initiatePay(userId, orderNo);
     }
 
     /** 模拟收银台“确认支付成功”。真实项目由支付宝/微信的异步回调触发。 */
     @PostMapping("/orders/{orderNo}/confirm")
     @Operation(summary = "模拟支付成功", description = "演示用，不产生真实扣款")
     public PaymentOrder confirm(
-            @RequestHeader(value = "X-User-Id", required = false) String userIdHeader,
-            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @RequestHeader("X-User-Id") Long userId,
             @PathVariable String orderNo) {
-        return service.confirmPay(AuthUtils.requireUserId(userIdHeader, authorization), orderNo);
+        return service.confirmPay(userId, orderNo);
     }
 
     /** 模拟第三方异步回调（网关白名单放行，生产环境必须验签）。 */
@@ -102,20 +94,16 @@ public class PaymentController {
     @GetMapping("/orders/{orderNo}/callbacks")
     @Operation(summary = "订单回调流水", description = "需登录")
     public List<PaymentCallbackLog> callbacks(
-            @RequestHeader(value = "X-User-Id", required = false) String userIdHeader,
-            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @RequestHeader("X-User-Id") Long userId,
             @PathVariable String orderNo) {
-        AuthUtils.requireUserId(userIdHeader, authorization);
-        return service.callbackLogs(orderNo);
+        return service.callbackLogs(userId, orderNo);
     }
 
     /** 管理员对账；路径进入网关 admin-paths，强制 ADMIN 角色。 */
     @GetMapping("/admin/statistics")
     @Operation(summary = "支付对账统计", description = "仅管理员")
     public Map<String, Object> statistics(
-            @RequestHeader(value = "X-Auth-Subject", required = false) String subjectHeader,
-            @RequestHeader(value = "Authorization", required = false) String authorization) {
-        AuthUtils.requireAdminSubject(subjectHeader, authorization);
+            @RequestHeader("X-Admin-Id") Long adminId) {
         return service.statistics();
     }
 }

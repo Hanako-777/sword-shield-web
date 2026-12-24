@@ -2,7 +2,6 @@ package com.swordshield.content.controller;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ResponseStatus;
-import com.swordshield.common.AuthUtils;
 import com.swordshield.common.PageResult;
 import com.swordshield.content.dto.AchievementDto;
 import com.swordshield.content.dto.ArticleSubmitRequest;
@@ -86,25 +85,21 @@ public class ContentController {
     @Operation(summary = "资料详情", description = "根据 ID 获取资料元信息")
     public MaterialDto material(@RequestParam("id") Long id) { return service.materialDetail(id); }
 
-    @PostMapping("/material")
+    @PostMapping("/admin/materials")
     @Operation(summary = "新建资料", description = "创建资料元数据，支持上传后的对象信息对接")
     public MaterialDto createMaterial(
-            @RequestHeader(name = "Authorization", required = false) String authorization,
-            @RequestHeader(name = "X-Auth-Subject", required = false) String subjectHeader,
+            @RequestHeader("X-Admin-Id") Long adminId,
             @Valid @RequestBody CreateMaterialRequest body) {
-        AuthUtils.requireAdminSubject(subjectHeader, authorization);
         long size = body.getSize() == null ? 0L : body.getSize();
         return service.createMaterial(body.getTitle(), body.getSpeaker(), body.getObjectName(), body.getContentType(), size);
     }
 
-    @DeleteMapping("/material/{id}")
+    @DeleteMapping("/admin/materials/{id}")
     @Operation(summary = "删除资料", description = "根据 ID 删除资料元信息")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteMaterial(
-            @RequestHeader(name = "Authorization", required = false) String authorization,
-            @RequestHeader(name = "X-Auth-Subject", required = false) String subjectHeader,
+            @RequestHeader("X-Admin-Id") Long adminId,
             @PathVariable("id") Long id) {
-        AuthUtils.requireAdminSubject(subjectHeader, authorization);
         service.deleteMaterial(id);
     }
 
@@ -120,13 +115,11 @@ public class ContentController {
     @Operation(summary = "媒体详情", description = "根据 ID 获取单个媒体资产信息")
     public MediaAssetDto media(@RequestParam("id") Long id) { return service.mediaDetail(id); }
 
-    @PostMapping("/media")
+    @PostMapping("/admin/media")
     @Operation(summary = "创建媒体素材", description = "上传后的媒体元数据登记，可关联文章 ID")
     public MediaAssetDto createMedia(
-            @RequestHeader(name = "Authorization", required = false) String authorization,
-            @RequestHeader(name = "X-Auth-Subject", required = false) String subjectHeader,
+            @RequestHeader("X-Admin-Id") Long adminId,
             @Valid @RequestBody CreateMediaRequest body) {
-        AuthUtils.requireAdminSubject(subjectHeader, authorization);
         if (body.getArticleId() != null) {
             return service.createMedia(body.getTitle(), body.getSummary(), body.getType(),
                     body.getObjectName(), body.getCoverUrl(), body.getArticleId());
@@ -141,14 +134,12 @@ public class ContentController {
         return service.getMediaByArticleId(articleId);
     }
 
-    @DeleteMapping("/media/{id}")
+    @DeleteMapping("/admin/media/{id}")
     @Operation(summary = "删除媒体素材", description = "根据 ID 删除媒体资产")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteMedia(
-            @RequestHeader(name = "Authorization", required = false) String authorization,
-            @RequestHeader(name = "X-Auth-Subject", required = false) String subjectHeader,
+            @RequestHeader("X-Admin-Id") Long adminId,
             @PathVariable("id") Long id) {
-        AuthUtils.requireAdminSubject(subjectHeader, authorization);
         service.deleteMedia(id);
     }
 }

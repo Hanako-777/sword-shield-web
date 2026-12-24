@@ -1169,6 +1169,7 @@ paths:
                 $ref: '#/components/schemas/MaterialDto'
         default:
           $ref: '#/components/responses/Failure'
+  /api/content/admin/materials:
     post:
       summary: 新建资料
       requestBody:
@@ -1195,7 +1196,7 @@ paths:
       security:
       - adminSession: []
         csrf: []
-  /api/content/material/{id}:
+  /api/content/admin/materials/{id}:
     delete:
       summary: 删除资料
       parameters:
@@ -1250,6 +1251,7 @@ paths:
                 $ref: '#/components/schemas/MediaAssetDtoPage'
         default:
           $ref: '#/components/responses/Failure'
+  /api/content/admin/media:
     post:
       summary: 创建媒体素材
       requestBody:
@@ -1322,7 +1324,7 @@ paths:
                   $ref: '#/components/schemas/MediaAssetDto'
         default:
           $ref: '#/components/responses/Failure'
-  /api/content/media/{id}:
+  /api/content/admin/media/{id}:
     delete:
       summary: 删除媒体素材
       parameters:
@@ -1377,6 +1379,8 @@ paths:
           $ref: '#/components/responses/Http403'
         default:
           $ref: '#/components/responses/Failure'
+      security:
+      - accessToken: []
   /api/content/poster/jobs/{jobId}:
     get:
       summary: 查询海报任务状态
@@ -1399,6 +1403,8 @@ paths:
                 $ref: '#/components/schemas/PosterJobStatusResponse'
         default:
           $ref: '#/components/responses/Failure'
+      security:
+      - accessToken: []
   /api/file/upload:
     post:
       summary: 上传文件
@@ -2748,6 +2754,8 @@ components:
           type: integer
         ownerId:
           type: integer
+          nullable: true
+          description: 归属普通用户的 ID。后台公共资源没有普通用户归属。
         createdAt:
           type: string
           format: date-time

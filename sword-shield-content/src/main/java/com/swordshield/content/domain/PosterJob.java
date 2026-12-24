@@ -14,7 +14,7 @@ import java.time.Instant;
  *
  * <p>用于异步生成海报图片的任务记录：
  * <ul>
- *   <li>{@code subject}：任务归属主体（通常为用户 subject，用于鉴权/隔离）。</li>
+ *   <li>{@code ownerUserId}：任务归属主体（通常为用户 ownerUserId，用于鉴权/隔离）。</li>
  *   <li>{@code status}/{@code resultUrl}/{@code errorMessage}：任务执行结果。</li>
  *   <li>投递重试相关字段用于记录 MQ 投递次数与下次重试时间。</li>
  * </ul>
@@ -27,9 +27,9 @@ public class PosterJob {
     @Column(length = 64)
     private String id;
 
-    /** 任务归属主体（用于鉴权隔离，通常是用户 subject）。 */
-    @Column(name = "subject", nullable = false, length = 64)
-    private String subject;
+    /** 任务归属主体（创建任务的普通用户）。 */
+    @Column(name = "owner_user_id", nullable = false)
+    private Long ownerUserId;
 
     /** 海报标题。 */
     @Column(name = "title", nullable = false, length = 200)
@@ -78,8 +78,8 @@ public class PosterJob {
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
-    public String getSubject() { return subject; }
-    public void setSubject(String subject) { this.subject = subject; }
+    public Long getOwnerUserId() { return ownerUserId; }
+    public void setOwnerUserId(Long ownerUserId) { this.ownerUserId = ownerUserId; }
     public String getTitle() { return title; }
     public void setTitle(String title) { this.title = title; }
     public String getSubtitle() { return subtitle; }
