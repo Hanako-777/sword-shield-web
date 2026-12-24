@@ -63,6 +63,9 @@
 </template>
 
 <script setup lang="ts">
+import { publicApi } from '@/http'
+import { useRequireUser } from '@/features/user-auth/navigation'
+import { useUserAuthStore } from '@/features/user-auth/store'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -93,7 +96,9 @@ async function buySelected() {
 const { loading: productsLoading, error: productsError, run: readProducts } = useReadState()
 const cashierOpen = ref(false)
 const current = ref<Order | null>(null)
-const isLoggedIn = computed(() => !!localStorage.getItem('token'))
+const auth = useUserAuthStore()
+const requireUser = useRequireUser()
+const isLoggedIn = computed(() => auth.isLoggedIn)
 
 onMounted(() => {
   loadProducts()
@@ -101,17 +106,13 @@ onMounted(() => {
 
 function loadProducts() {
   return readProducts(async () => {
-    const { data } = await api.get('/payment/products')
+    const { data } = await publicApi.get('/payment/products')
     products.value = data
   }, '商品加载失败')
 }
 
 async function buy(p: Product) {
-  if (!isLoggedIn.value) {
-    ElMessage.warning('请先登录后再购买')
-    router.push('/login')
-    return
-  }
+  if (!await requireUser()) return
   try {
     const { data } = await api.post('/payment/orders', { productId: p.id, channel: 'MOCK' })
     current.value = data

@@ -135,7 +135,7 @@ import { ElMessage } from 'element-plus'
  * - GET `/activity/list`：分页获取已发布活动列表。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type ComponentPublicInstance } from 'vue'
-import api from '../api'
+import { publicApi as api } from '@/http'
 import ActivityTimeline from '../components/activities/ActivityTimeline.vue'
 import Icon from '../components/ui/Icon.vue'
 

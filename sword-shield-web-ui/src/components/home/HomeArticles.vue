@@ -66,7 +66,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import api from '../../api'
+import { publicApi as api } from '@/http'
 import { useArticleCategories } from '../../composables/useArticleCategories'
 import CategoryFilter from '../ui/CategoryFilter.vue'
 import Icon from '../ui/Icon.vue'

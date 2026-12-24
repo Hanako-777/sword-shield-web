@@ -33,7 +33,7 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import api from '../../api'
+import { publicApi as api } from '@/http'
 import HomeSectionHead from './HomeSectionHead.vue'
 
 const exhibitors = ref<{ id: number; name: string; logoUrl: string }[]>([])

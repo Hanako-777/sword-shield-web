@@ -204,7 +204,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { isUserLoggedIn } from '@/api'
 import Icon from '@/components/ui/Icon.vue'
 import {
   formatCsError,
@@ -288,7 +287,7 @@ let suppressNextClick = false
 let abortController: AbortController | null = null
 
 const effectiveLoggedIn = computed<boolean>(() =>
-  props.loggedIn !== undefined ? props.loggedIn : isUserLoggedIn(),
+  props.loggedIn ?? false,
 )
 
 const activeSession = computed<CsSessionSummary | null>(

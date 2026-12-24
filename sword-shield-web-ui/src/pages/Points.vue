@@ -8,54 +8,46 @@
         </div>
       </div>
 
-      <div v-if="!isLoggedIn" class="points-empty">
-        <el-empty description="请先登录查看积分">
-          <el-button type="primary" @click="router.push('/login')">去登录</el-button>
-        </el-empty>
+      <div class="points-display">
+        <div class="points-badge">
+          <div class="points-info">
+            <span class="points-label">当前积分</span>
+            <span class="points-value">{{ totalPoints }}</span>
+          </div>
+        </div>
       </div>
 
-      <template v-else>
-        <div class="points-display">
-          <div class="points-badge">
-            <div class="points-info">
-              <span class="points-label">当前积分</span>
-              <span class="points-value">{{ totalPoints }}</span>
-            </div>
-          </div>
+      <el-divider />
+
+      <div class="txn-section">
+        <div class="txn-header">
+          <h3>积分明细</h3>
+          <el-button size="small" @click="reload" :loading="loading">刷新</el-button>
         </div>
 
-        <el-divider />
+        <el-table :data="txns" v-loading="loading" style="width: 100%;" empty-text="暂无明细">
+          <el-table-column prop="createdAt" label="时间" width="180">
+            <template #default="{ row }">{{ formatDate(row.createdAt) }}</template>
+          </el-table-column>
+          <el-table-column prop="note" label="说明" min-width="200" />
+          <el-table-column prop="type" label="类型" width="160">
+            <template #default="{ row }">{{ formatType(row.type) }}</template>
+          </el-table-column>
+          <el-table-column prop="points" label="积分" width="100" align="right" />
+        </el-table>
 
-        <div class="txn-section">
-          <div class="txn-header">
-            <h3>积分明细</h3>
-            <el-button size="small" @click="reload" :loading="loading">刷新</el-button>
-          </div>
-
-          <el-table :data="txns" v-loading="loading" style="width: 100%;" empty-text="暂无明细">
-            <el-table-column prop="createdAt" label="时间" width="180">
-              <template #default="{ row }">{{ formatDate(row.createdAt) }}</template>
-            </el-table-column>
-            <el-table-column prop="note" label="说明" min-width="200" />
-            <el-table-column prop="type" label="类型" width="160">
-              <template #default="{ row }">{{ formatType(row.type) }}</template>
-            </el-table-column>
-            <el-table-column prop="points" label="积分" width="100" align="right" />
-          </el-table>
-
-          <div class="txn-pagination">
-            <el-pagination
-              v-model:current-page="page"
-              v-model:page-size="size"
-              :page-sizes="[10, 20, 50]"
-              layout="total, sizes, prev, pager, next"
-              :total="total"
-              @size-change="reload"
-              @current-change="reload"
-            />
-          </div>
+        <div class="txn-pagination">
+          <el-pagination
+            v-model:current-page="page"
+            v-model:page-size="size"
+            :page-sizes="[10, 20, 50]"
+            layout="total, sizes, prev, pager, next"
+            :total="total"
+            @size-change="reload"
+            @current-change="reload"
+          />
         </div>
-      </template>
+      </div>
     </el-card>
   </div>
 </template>
@@ -71,11 +63,9 @@ import { ElMessage } from 'element-plus'
  * - GET `/user/points`
  * - GET `/user/points/txns`
  */
-import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { onMounted, ref } from 'vue'
 import api from '../api'
 
-const router = useRouter()
 const totalPoints = ref(0)
 const txns = ref<any[]>([])
 const loading = ref(false)
@@ -83,7 +73,6 @@ const page = ref(1)
 const size = ref(10)
 const total = ref(0)
 
-const isLoggedIn = computed(() => !!localStorage.getItem('token'))
 
 async function loadPoints() {
   const { data } = await api.get('/user/points')
@@ -111,7 +100,6 @@ function formatType(type: string) {
 }
 
 async function reload() {
-  if (!isLoggedIn.value) return
   loading.value = true
   try {
     await Promise.all([loadPoints(), loadTxns()])
@@ -208,7 +196,4 @@ onMounted(reload)
   margin-top: 12px;
 }
 
-.points-empty {
-  padding: 20px 0 6px;
-}
 </style>

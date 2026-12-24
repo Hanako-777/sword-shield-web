@@ -114,7 +114,7 @@
  */
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import api from '../api'
+import { publicApi as api } from '@/http'
 import { ElMessage } from 'element-plus'
 
 const router = useRouter()

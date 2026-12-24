@@ -1,43 +1,41 @@
+import type { InternalAxiosRequestConfig } from 'axios'
+import axios from 'axios'
+import { useUserAuthStore } from '@/features/user-auth/store'
+import { ErrorCode } from '@/generated/openapi'
 import { createApi } from './http'
-import type { components } from './generated/openapi'
 
-const api = createApi()
+type UserRequest = InternalAxiosRequestConfig & { sessionVersion?: number, retried?: boolean }
 
-/**
- * 读取当前用户端的访问令牌。
- *
- * @returns 已登录返回 Access Token 字符串，未登录返回 null
- */
-export function getAccessToken(): string | null {
-  return localStorage.getItem('token')
-}
-// 统一收口用户凭证读取，避免业务模块散落直读 localStorage，
-// 便于登录阶段 7 平滑迁移到内存存储或 Pinia。
+const api = createApi((client) => {
+  client.interceptors.request.use((config: UserRequest) => {
+    const auth = useUserAuthStore()
+    if (auth.changingSession || (config.retried && config.sessionVersion !== auth.sessionVersion)) {
+      throw new axios.CanceledError('登录状态已变更')
+    }
+    config.sessionVersion = auth.sessionVersion
+    if (auth.accessToken) config.headers.set('Authorization', `Bearer ${auth.accessToken}`)
+    return config
+  })
 
-/**
- * 判断当前用户端是否处于已登录状态。
- *
- * @returns 存在访问令牌返回 true，否则返回 false
- */
-export function isUserLoggedIn(): boolean {
-  return Boolean(getAccessToken())
-}
+  client.interceptors.response.use(undefined, async (error: unknown) => {
+    if (!axios.isAxiosError<{ code?: string }>(error)
+      || error.response?.status !== 401 || error.response.data?.code !== ErrorCode.ACCESS_TOKEN_INVALID) throw error
 
-api.interceptors.request.use((config) => {
-  const accessToken = getAccessToken()
-  if (accessToken && !config.url?.startsWith('/user/auth/')) {
-    config.headers.set('Authorization', `Bearer ${accessToken}`)
-  }
-  return config
+    const request: UserRequest | undefined = error.config
+    if (!request || request.retried || request.signal?.aborted) throw error
+
+    const auth = useUserAuthStore()
+    if (request.sessionVersion !== auth.sessionVersion || auth.changingSession || !auth.accessToken) throw error
+
+    // 迟到的 401 可能对应上一枚 AT。若已有新 AT，直接用它重发。
+    if (request.headers.get('Authorization') === `Bearer ${auth.accessToken}`) await auth.refresh()
+    if (request.sessionVersion !== auth.sessionVersion || auth.changingSession
+      || !auth.accessToken || request.signal?.aborted) throw error
+
+    // 网关在转发前拒绝了原请求，业务服务没有执行过这次操作。
+    request.retried = true
+    return client.request(request)
+  })
 })
-
-/** 用登录或注册响应更新导航栏。凭证存储在阶段 7 迁移。 */
-export function saveLogin({ accessToken, user }: components['schemas']['LoginResponse']) {
-  localStorage.setItem('token', accessToken)
-  localStorage.setItem('userId', user.userId)
-  localStorage.setItem('username', user.nickname || user.username)
-  localStorage.setItem('userAvatar', user.avatarUrl || '')
-  window.dispatchEvent(new Event('user-login'))
-}
 
 export default api

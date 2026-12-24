@@ -38,7 +38,7 @@
  * 数据字段主要对应后端 `MaterialDto`：`id/title/speaker/objectName/contentType/size/createdAt`。
  */
 import { ref, onMounted } from 'vue'
-import api from '../api'
+import { publicApi as api } from '@/http'
 import { ElMessage } from 'element-plus'
 
 const materials = ref<any[]>([])

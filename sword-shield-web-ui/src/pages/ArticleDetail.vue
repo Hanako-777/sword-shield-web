@@ -203,6 +203,9 @@
 </template>
 
 <script setup lang="ts">
+import { publicApi } from '@/http'
+import { useRequireUser } from '@/features/user-auth/navigation'
+import { useUserAuthStore } from '@/features/user-auth/store'
 /**
  * 资讯/文章详情页。
  *
@@ -239,6 +242,8 @@ function loadComments() {
 }
 const route = useRoute()
 const router = useRouter()
+const auth = useUserAuthStore()
+const requireUser = useRequireUser()
 const item = ref<any>(null)
 /** 经 DOMPurify 消毒后的文章正文 HTML，保留正常排版同时过滤脚本与危险属性。 */
 const safeBody = computed(() => DOMPurify.sanitize(item.value?.body ?? ''))
@@ -296,25 +301,14 @@ async function fetchDetail() {
     return
   }
 
-  const { data } = await api.get('/content/article', { params: { id } })
+  const { data } = await publicApi.get('/content/article', { params: { id } })
   item.value = data
   if (!item.value) return
 
-  const token = localStorage.getItem('token')
-  if (token) {
-    const stateRes = await api.get('/interaction/likes/state', {
-      params: { targetType: 'article', targetId: getTargetId() },
-    })
-    likeCount.value = stateRes.data.count
-    liked.value = !!stateRes.data.liked
-  }
-
-  if (!token || !liked.value) {
-    const likeCountRes = await api.get('/interaction/likes/count', {
-      params: { targetType: 'article', targetId: getTargetId() },
-    })
-    likeCount.value = likeCountRes.data.count
-  }
+  const { data: count } = await publicApi.get('/interaction/likes/count', {
+    params: { targetType: 'article', targetId: getTargetId() },
+  })
+  likeCount.value = count.count
 
   // Load related media
   await loadRelatedMedia()
@@ -322,7 +316,7 @@ async function fetchDetail() {
 
 async function loadRelatedMedia() {
   try {
-    const { data } = await api.get('/content/media/by-article', {
+    const { data } = await publicApi.get('/content/media/by-article', {
       params: { articleId: getTargetId() }
     })
     relatedMedia.value = data
@@ -330,7 +324,7 @@ async function loadRelatedMedia() {
     // Load thumbnail URLs for all media
     await Promise.all(relatedMedia.value.map(async (media: any) => {
       try {
-        const { data: urlData } = await api.get('/file/presigned', {
+        const { data: urlData } = await publicApi.get('/file/presigned', {
           params: {
             objectName: media.objectName,
             expireSeconds: 3600
@@ -348,7 +342,7 @@ async function loadRelatedMedia() {
 
 async function previewMedia(media: any) {
   try {
-    const { data } = await api.get('/file/presigned', {
+    const { data } = await publicApi.get('/file/presigned', {
       params: {
         objectName: media.objectName,
         expireSeconds: 600
@@ -364,7 +358,7 @@ async function previewMedia(media: any) {
 }
 
 async function fetchComments() {
-  const { data } = await api.get('/interaction/comments', { 
+  const { data } = await publicApi.get('/interaction/comments', {
     params: { 
       targetType: 'article', 
       targetId: getTargetId(), 
@@ -374,28 +368,45 @@ async function fetchComments() {
   })
 
   comments.value = data.items
-  const token = localStorage.getItem('token')
-  await Promise.all(comments.value.map(async (c: any) => {
+  await Promise.all(comments.value.map(async (c) => {
     c._liking = false
     c.isLiked = false
-    if (token) {
-      const { data: state } = await api.get('/interaction/likes/state', { params: { targetType: 'comment', targetId: c.id } })
-      c.likeCount = state?.count ?? 0
-      c.isLiked = !!state?.liked
-      return
-    }
-    const { data: cnt } = await api.get('/interaction/likes/count', { params: { targetType: 'comment', targetId: c.id } })
+    const { data: cnt } = await publicApi.get('/interaction/likes/count', { params: { targetType: 'comment', targetId: c.id } })
     c.likeCount = cnt?.count ?? 0
   }))
 }
 
-async function postComment() {
-  const token = localStorage.getItem('token')
-  if (!token) {
-    ElMessage.warning('请先登录')
-    router.push('/login')
-    return
+// 公开内容先显示；身份确定后单独加载与当前用户有关的状态。
+watch([() => auth.sessionVersion, item], () => {
+  liked.value = false
+  if (!auth.isLoggedIn) return
+
+  if (item.value) {
+    void loadLikedState('article', getTargetId(), (isLiked) => { liked.value = isLiked })
   }
+}, { flush: 'post' })
+
+watch([() => auth.sessionVersion, comments], () => {
+  for (const comment of comments.value) comment.isLiked = false
+  if (!auth.isLoggedIn) return
+  for (const comment of comments.value) {
+    void loadLikedState('comment', comment.id, (isLiked) => { comment.isLiked = isLiked })
+  }
+}, { flush: 'post' })
+
+async function loadLikedState(targetType: 'activity' | 'article' | 'comment', targetId: number | string, update: (isLiked: boolean) => void) {
+  const sessionVersion = auth.sessionVersion
+  const path = route.path
+  try {
+    const { data } = await api.get('/interaction/likes/state', { params: { targetType, targetId } })
+    if (sessionVersion === auth.sessionVersion && path === route.path) update(Boolean(data.liked))
+  } catch {
+    // 点赞状态暂不可用时，正文、评论及公开计数仍然可读。
+  }
+}
+
+async function postComment() {
+  if (!await requireUser()) return
 
   if (!comment.value.trim()) {
     ElMessage.warning('请输入评论内容')
@@ -420,12 +431,7 @@ async function postComment() {
 }
 
 async function like() {
-  const token = localStorage.getItem('token')
-  if (!token) {
-    ElMessage.warning('请先登录')
-    router.push('/login')
-    return
-  }
+  if (!await requireUser()) return
 
   // Prevent multiple simultaneous clicks
   if (liking.value) return
@@ -452,12 +458,7 @@ async function like() {
 }
 
 async function share() {
-  const token = localStorage.getItem('token')
-  if (!token) {
-    ElMessage.warning('请先登录')
-    router.push('/login')
-    return
-  }
+  if (!await requireUser()) return
   const previewWindow = window.open('', '_blank')
   sharing.value = true
   try {
@@ -470,14 +471,14 @@ async function share() {
     if (navigator.clipboard) {
       await navigator.clipboard.writeText(url)
     }
-    const { data } = await api.post('/interaction/share', {
+    await api.post('/interaction/share', {
       targetType: 'article',
       targetId: getTargetId(),
       channel: 'link'
     })
     ElMessage.success('已复制链接，分享成功')
     // Generate poster
-    const nickname = localStorage.getItem('username') || '参会者'
+    const nickname = auth.user?.nickname || auth.user?.username || '参会者'
     const params = new URLSearchParams()
     params.set('title', item.value?.title || '西湖论剑·资讯')
     params.set('subtitle', `来自 ${nickname} 的分享`)
@@ -523,12 +524,7 @@ async function share() {
 }
 
 async function likeComment(c: any) {
-  const token = localStorage.getItem('token')
-  if (!token) {
-    ElMessage.warning('请先登录')
-    router.push('/login')
-    return
-  }
+  if (!await requireUser()) return
 
   // Prevent multiple simultaneous clicks
   if (c._liking) return
@@ -577,9 +573,12 @@ watch(article, el => {
   resize.observe(el)
   queueProgress()
 }, { flush: 'post' })
+watch(() => route.params.id, () => {
+  void load()
+  void loadComments()
+}, { immediate: true })
+
 onMounted(() => {
-  load()
-  loadComments()
   window.addEventListener('scroll', queueProgress, { passive: true })
   window.addEventListener('resize', queueProgress)
 })

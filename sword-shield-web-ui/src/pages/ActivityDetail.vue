@@ -119,6 +119,9 @@
 </template>
 
 <script setup lang="ts">
+import { publicApi } from '@/http'
+import { useRequireUser } from '@/features/user-auth/navigation'
+import { useUserAuthStore } from '@/features/user-auth/store'
 import { ErrorCode } from '../generated/openapi'
 import { ApiError } from '../http'
 /**
@@ -134,7 +137,7 @@ import { ApiError } from '../http'
  * - GET `/interaction/comments`、POST `/interaction/comment`
  * - POST `/interaction/like`、GET `/interaction/likes/count`、POST `/interaction/share`
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '../api'
 import { ElMessage } from 'element-plus'
@@ -156,6 +159,8 @@ function loadComments() {
 const tint = ref('#F4F6F8')
 const route = useRoute()
 const router = useRouter()
+const auth = useUserAuthStore()
+const requireUser = useRequireUser()
 const item = ref<any>(null)
 const comments = ref<any[]>([])
 const comment = ref('')
@@ -254,28 +259,16 @@ function enterReplay(url: string) {
 }
 
 async function fetchDetail() {
-  const { data } = await api.get('/activity/detail', { params: { id: route.params.id } })
+  const { data } = await publicApi.get('/activity/detail', { params: { id: route.params.id } })
   if (!data) { item.value = null; return }
   item.value = data
   computeRegisterWindow()
   computeCheckinWindow()
-  await loadRegistrationStatus()
-  await loadCheckinStatus()
 
   const targetId = Number(route.params.id)
   if (!Number.isFinite(targetId)) return
 
-  const token = localStorage.getItem('token')
-  if (token) {
-    const stateRes = await api.get('/interaction/likes/state', {
-      params: { targetType: 'activity', targetId },
-    })
-    likeCount.value = stateRes.data.count
-    liked.value = !!stateRes.data.liked
-    return
-  }
-
-  const likeCountRes = await api.get('/interaction/likes/count', {
+  const likeCountRes = await publicApi.get('/interaction/likes/count', {
     params: { targetType: 'activity', targetId },
   })
   likeCount.value = likeCountRes.data.count
@@ -320,12 +313,14 @@ function computeRegisterWindow() {
 }
 
 async function loadCheckinStatus() {
-  const token = localStorage.getItem('token')
-  if (!token) return
+  if (!auth.isLoggedIn) return
+  const sessionVersion = auth.sessionVersion
+  const activityId = Number(route.params.id)
   try {
     const { data } = await api.get('/user/activity-checkin/status', {
-      params: { activityId: Number(route.params.id) }
+      params: { activityId }
     })
+    if (sessionVersion !== auth.sessionVersion || activityId !== Number(route.params.id)) return
     checkedIn.value = !!data.checkedIn
   } catch {
     // ignore
@@ -333,12 +328,14 @@ async function loadCheckinStatus() {
 }
 
 async function loadRegistrationStatus() {
-  const token = localStorage.getItem('token')
-  if (!token) return
+  if (!auth.isLoggedIn) return
+  const sessionVersion = auth.sessionVersion
+  const activityId = Number(route.params.id)
   try {
     const { data } = await api.get('/activity/registration/status', {
-      params: { activityId: Number(route.params.id) }
+      params: { activityId }
     })
+    if (sessionVersion !== auth.sessionVersion || activityId !== Number(route.params.id)) return
     registered.value = !!data.registered
   } catch {
     // ignore
@@ -346,12 +343,7 @@ async function loadRegistrationStatus() {
 }
 
 async function register() {
-  const token = localStorage.getItem('token')
-  if (!token) {
-    ElMessage.warning('请先登录')
-    router.push('/login')
-    return
-  }
+  if (!await requireUser()) return
   if (!canRegister.value) {
     ElMessage.warning(registerHint.value || '当前不可报名')
     return
@@ -376,12 +368,7 @@ async function register() {
 }
 
 async function activityCheckin() {
-  const token = localStorage.getItem('token')
-  if (!token) {
-    ElMessage.warning('请先登录')
-    router.push('/login')
-    return
-  }
+  if (!await requireUser()) return
   if (!canCheckin.value) {
     ElMessage.warning(checkinHint.value || '当前不可签到')
     return
@@ -401,7 +388,7 @@ async function activityCheckin() {
 }
 
 async function fetchComments() {
-  const { data } = await api.get('/interaction/comments', { 
+  const { data } = await publicApi.get('/interaction/comments', {
     params: { 
       targetType: 'activity', 
       targetId: Number(route.params.id), 
@@ -411,28 +398,49 @@ async function fetchComments() {
   })
 
   comments.value = data.items
-  const token = localStorage.getItem('token')
-  await Promise.all(comments.value.map(async (c: any) => {
+  await Promise.all(comments.value.map(async (c) => {
     c._liking = false
     c.isLiked = false
-    if (token) {
-      const { data: state } = await api.get('/interaction/likes/state', { params: { targetType: 'comment', targetId: c.id } })
-      c.likeCount = state?.count ?? 0
-      c.isLiked = !!state?.liked
-      return
-    }
-    const { data: cnt } = await api.get('/interaction/likes/count', { params: { targetType: 'comment', targetId: c.id } })
+    const { data: cnt } = await publicApi.get('/interaction/likes/count', { params: { targetType: 'comment', targetId: c.id } })
     c.likeCount = cnt?.count ?? 0
   }))
 }
 
-async function postComment() {
-  const token = localStorage.getItem('token')
-  if (!token) {
-    ElMessage.warning('请先登录')
-    router.push('/login')
-    return
+// 公开内容先显示；身份确定后单独加载与当前用户有关的状态。
+watch([() => auth.sessionVersion, item], () => {
+  liked.value = false
+  registered.value = false
+  checkedIn.value = false
+  if (!auth.isLoggedIn) return
+
+  void loadRegistrationStatus()
+  void loadCheckinStatus()
+  if (item.value) {
+    void loadLikedState('activity', Number(route.params.id), (isLiked) => { liked.value = isLiked })
   }
+}, { flush: 'post' })
+
+watch([() => auth.sessionVersion, comments], () => {
+  for (const comment of comments.value) comment.isLiked = false
+  if (!auth.isLoggedIn) return
+  for (const comment of comments.value) {
+    void loadLikedState('comment', comment.id, (isLiked) => { comment.isLiked = isLiked })
+  }
+}, { flush: 'post' })
+
+async function loadLikedState(targetType: 'activity' | 'article' | 'comment', targetId: number | string, update: (isLiked: boolean) => void) {
+  const sessionVersion = auth.sessionVersion
+  const path = route.path
+  try {
+    const { data } = await api.get('/interaction/likes/state', { params: { targetType, targetId } })
+    if (sessionVersion === auth.sessionVersion && path === route.path) update(Boolean(data.liked))
+  } catch {
+    // 点赞状态暂不可用时，正文、评论及公开计数仍然可读。
+  }
+}
+
+async function postComment() {
+  if (!await requireUser()) return
 
   if (!comment.value.trim()) {
     ElMessage.warning('请输入评论内容')
@@ -457,12 +465,7 @@ async function postComment() {
 }
 
 async function like() {
-  const token = localStorage.getItem('token')
-  if (!token) {
-    ElMessage.warning('请先登录')
-    router.push('/login')
-    return
-  }
+  if (!await requireUser()) return
 
   // Prevent multiple simultaneous clicks
   if (liking.value) return
@@ -495,12 +498,7 @@ async function like() {
 }
 
 async function share() {
-  const token = localStorage.getItem('token')
-  if (!token) {
-    ElMessage.warning('请先登录')
-    router.push('/login')
-    return
-  }
+  if (!await requireUser()) return
   sharing.value = true
   try {
     const url = window.location.href
@@ -518,12 +516,7 @@ async function share() {
 }
 
 async function likeComment(c: any) {
-  const token = localStorage.getItem('token')
-  if (!token) {
-    ElMessage.warning('请先登录')
-    router.push('/login')
-    return
-  }
+  if (!await requireUser()) return
 
   // Prevent multiple simultaneous clicks
   if (c._liking) return
@@ -549,9 +542,12 @@ async function likeComment(c: any) {
   }
 }
 
+watch(() => route.params.id, () => {
+  void load()
+  void loadComments()
+}, { immediate: true })
+
 onMounted(() => {
-  load()
-  loadComments()
   nowTimer = window.setInterval(() => {
     nowMs.value = Date.now()
     // 报名/签到按钮也依赖时间窗，顺带刷新

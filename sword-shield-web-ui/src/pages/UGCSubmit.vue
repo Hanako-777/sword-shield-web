@@ -33,6 +33,7 @@
 </template>
 
 <script setup lang="ts">
+import { publicApi } from '@/http'
 /**
  * 用户投稿页（UGC）。
  *
@@ -73,7 +74,7 @@ async function onFile(e: Event) {
   fd.append('file', file)
   try {
     const { data } = await api.post('/file/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
-    const pres = await api.get('/file/presigned', { params: { objectName: data.objectName } })
+    const pres = await publicApi.get('/file/presigned', { params: { objectName: data.objectName } })
     form.value.coverUrl = pres.data
     ElMessage.success('上传成功')
   } catch { ElMessage.error('上传失败，请稍后重试') }

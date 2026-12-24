@@ -83,7 +83,7 @@ import { ElMessage } from 'element-plus'
  */
 import { ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import api from '../api'
+import { publicApi as api } from '@/http'
 import CategoryFilter from '../components/ui/CategoryFilter.vue'
 import { useArticleCategories } from '../composables/useArticleCategories'
 

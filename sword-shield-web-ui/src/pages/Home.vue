@@ -210,7 +210,7 @@ import HomeUpcoming, { type FeaturedAgendaItem } from '../components/home/HomeUp
 import Icon from '../components/ui/Icon.vue'
 import { useProgramme } from '../components/home/programme'
 import { vReveal } from '../directives/reveal'
-import { ref, onMounted, computed } from 'vue'
+import { ref, watch, computed } from 'vue'
 
 // 字标悬停：一碰到笔画就立刻上色，离开后保持 1.2s 再淡出（再次碰到会重新计时）
 const glyphTimers = new WeakMap<Element, number>()
@@ -226,11 +226,14 @@ function dimGlyph(e: PointerEvent) {
   window.clearTimeout(glyphTimers.get(el))
   glyphTimers.set(el, window.setTimeout(() => el.classList.remove('is-lit'), 1200))
 }
-import { useRouter } from 'vue-router'
+import { useRequireUser } from '@/features/user-auth/navigation'
+import { useUserAuthStore } from '@/features/user-auth/store'
+import { ApiError } from '@/http'
 import api from '../api'
 import { ElMessage } from 'element-plus'
 
-const router = useRouter()
+const auth = useUserAuthStore()
+const requireUser = useRequireUser()
 
 const title = ref('西湖论剑')
 const subtitle = ref('数字安全大会')
@@ -273,7 +276,7 @@ const wordmarkStrokeWidth: Record<string, number> = { stroke: 54 }
 const wordmarkMaxWidth = 926
 
 const isLoggedIn = computed(() => {
-  return !!localStorage.getItem('token')
+  return auth.isLoggedIn
 })
 
 const {
@@ -375,30 +378,27 @@ function getChannelLabel(channel: string) {
 async function loadMyActivities() {
   if (!isLoggedIn.value) return
 
+  const sessionVersion = auth.sessionVersion
   myActivitiesLoading.value = true
   myActivitiesError.value = ''
   try {
     const { data } = await api.get('/activity/my-registrations', {
       params: { page: 0, size: 5 }
     })
+    if (sessionVersion !== auth.sessionVersion) return
     myActivities.value = data?.items || []
     myActivitiesTotal.value = data?.total || 0
-  } catch (error: any) {
-    if (error.response?.status !== 401) {
-      console.error('Failed to load registered activities:', error)
-      myActivitiesError.value = error?.message || '加载已报名活动失败，请稍后重试'
+  } catch (error) {
+    if (sessionVersion === auth.sessionVersion && !(error instanceof ApiError && error.status === 401)) {
+      myActivitiesError.value = error instanceof Error ? error.message : '加载已报名活动失败，请稍后重试'
     }
   } finally {
-    myActivitiesLoading.value = false
+    if (sessionVersion === auth.sessionVersion) myActivitiesLoading.value = false
   }
 }
 
 async function generatePoster() {
-  if (!isLoggedIn.value) {
-    ElMessage.warning('请先登录后生成海报')
-    router.push('/login')
-    return
-  }
+  if (!await requireUser()) return
   if (!title.value.trim()) {
     ElMessage.warning('请输入海报标题')
     return
@@ -455,11 +455,13 @@ async function copyPosterUrl() {
   }
 }
 
-onMounted(() => {
-  if (isLoggedIn.value) {
-    loadMyActivities()
-  }
-})
+watch(() => auth.sessionVersion, () => {
+  myActivities.value = []
+  myActivitiesTotal.value = 0
+  myActivitiesLoading.value = false
+  myActivitiesError.value = ''
+  void loadMyActivities()
+}, { immediate: true })
 </script>
 
 <style scoped>

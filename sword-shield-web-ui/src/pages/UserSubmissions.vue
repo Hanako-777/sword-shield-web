@@ -63,7 +63,7 @@ import { ElMessage } from 'element-plus'
  */
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import api from '../api'
+import { publicApi } from '@/http'
 
 type Submission = {
   /** 投稿文章 ID。 */
@@ -120,7 +120,7 @@ function formatDateTime(dateStr: string | null | undefined) {
 async function fetchList() {
   loading.value = true
   try {
-    const { data } = await api.get('/content/articles', {
+    const { data } = await publicApi.get('/content/articles', {
       params: {
         page: currentPage.value - 1,
         size: pageSize.value,

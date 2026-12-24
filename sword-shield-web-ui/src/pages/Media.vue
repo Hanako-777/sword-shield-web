@@ -124,7 +124,7 @@
 import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import Icon from '../components/ui/Icon.vue'
-import api from '../api'
+import { publicApi as api } from '@/http'
 
 const items = ref<any[]>([])
 const total = ref(0)

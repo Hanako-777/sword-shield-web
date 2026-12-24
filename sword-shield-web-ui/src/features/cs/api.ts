@@ -1,6 +1,5 @@
-import api, { getAccessToken } from '@/api'
 import { adminApi } from '@/features/admin-auth/api'
-import { ApiError, toApiError } from '@/http'
+import { ApiError, publicApi as api, toApiError } from '@/http'
 import type {
   CsDocumentPreviewUrl,
   CsFaqItem,
@@ -65,7 +64,7 @@ export function formatCsError(error: unknown, fallback: string): string {
  */
 function buildUserHeaders(auth?: CsRequestAuth): Record<string, string> {
   const headers: Record<string, string> = { ...(auth?.extraHeaders ?? {}) }
-  const token = auth?.getAccessToken ? auth.getAccessToken() : getAccessToken()
+  const token = auth?.getAccessToken?.()
   if (token) {
     headers.Authorization = `Bearer ${token}`
   }

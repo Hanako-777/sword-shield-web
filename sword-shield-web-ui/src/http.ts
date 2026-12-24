@@ -1,3 +1,4 @@
+import type { AxiosInstance } from 'axios'
 import axios from 'axios'
 import type { components } from './generated/openapi'
 
@@ -39,8 +40,10 @@ export function toApiError(status: number, data: unknown, headerTraceId?: string
 // 同时服务于 Axios 拦截器和原生 fetch（如 SSE 流式接口），保证全站错误模型一致。
 
 /** 两端共享 HTTP 客户端与错误解析，各自管理认证状态。 */
-export function createApi() {
+export function createApi(configure?: (client: AxiosInstance) => void) {
   const client = axios.create({ baseURL: '/api' })
+  // 用户端先处理原始 401，再将最终失败统一转换成 ApiError。
+  configure?.(client)
   client.interceptors.response.use(undefined, (error: unknown) => {
     // 1. 主动取消请求保持 Axios 原始异常，交给调用方自行识别。
     if (!axios.isAxiosError<ApiErrorBody>(error) || axios.isCancel(error)) throw error
@@ -58,3 +61,6 @@ export function createApi() {
   })
   return client
 }
+
+/** 公开读取与用户认证接口不附加 Bearer。 */
+export const publicApi = createApi()

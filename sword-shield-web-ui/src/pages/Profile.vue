@@ -92,9 +92,14 @@
 import { reactive, ref, onMounted } from 'vue'
 import Icon from '../components/ui/Icon.vue'
 import api from '../api'
+import type { components } from '@/generated/openapi'
+import { publicApi } from '@/http'
+import { useUserAuthStore } from '@/features/user-auth/store'
 import { ElMessage } from 'element-plus'
 
-const form = reactive<any>({ 
+type UserProfile = components['schemas']['UserProfile']
+const auth = useUserAuthStore()
+const form = reactive({
   username: '', 
   nickname: '', 
   gender: '保密', 
@@ -110,20 +115,26 @@ function triggerUpload() {
   fileInput.value?.click()
 }
 
-async function load() {
-  const userId = localStorage.getItem('userId')
-  if (!userId) return
+function updateProfile(profile: UserProfile) {
+  const user = auth.user
+  if (!user || user.userId !== profile.userId) return
+  Object.assign(form, {
+    username: profile.username,
+    nickname: profile.nickname ?? '',
+    avatarUrl: profile.avatarUrl ?? '',
+    gender: profile.gender ?? '保密',
+    phone: profile.phone ?? '',
+    email: profile.email ?? '',
+  })
+  user.nickname = profile.nickname ?? null
+  user.avatarUrl = profile.avatarUrl ?? null
+}
 
+async function load() {
+  const sessionVersion = auth.sessionVersion
   try {
-    const { data } = await api.get('/user/profile')
-    Object.assign(form, data)
-    // Update localStorage with latest info
-    if (data.nickname) {
-      localStorage.setItem('username', data.nickname)
-    }
-    if (data.avatarUrl) {
-      localStorage.setItem('userAvatar', data.avatarUrl)
-    }
+    const { data } = await api.get<UserProfile>('/user/profile')
+    if (sessionVersion === auth.sessionVersion) updateProfile(data)
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '加载用户信息失败')
   }
@@ -148,6 +159,7 @@ async function save() {
   }
 
   saving.value = true
+  const sessionVersion = auth.sessionVersion
   try {
     const payload = {
       nickname: form.nickname,
@@ -156,15 +168,11 @@ async function save() {
       email: form.email,
       avatarUrl: form.avatarUrl
     }
-    await api.put('/user/profile', payload)
-    ElMessage.success('保存成功')
-    // Update localStorage
-    localStorage.setItem('username', form.nickname)
-    if (form.avatarUrl) {
-      localStorage.setItem('userAvatar', form.avatarUrl)
+    const { data } = await api.put<UserProfile>('/user/profile', payload)
+    if (sessionVersion === auth.sessionVersion) {
+      updateProfile(data)
+      ElMessage.success('保存成功')
     }
-    // Dispatch custom event to notify App.vue
-    window.dispatchEvent(new Event('user-login'))
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '保存失败，请稍后重试')
   } finally {
@@ -199,7 +207,7 @@ async function onFile(e: Event) {
       headers: { 'Content-Type': 'multipart/form-data' } 
     })
 
-    const pres = await api.get('/file/presigned', {
+    const pres = await publicApi.get('/file/presigned', {
       params: { objectName: data.objectName }
     })
     form.avatarUrl = pres.data

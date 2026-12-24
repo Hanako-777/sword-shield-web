@@ -1,37 +1,41 @@
 import { ElMessage } from 'element-plus'
+import type { RouteRecordRaw } from 'vue-router'
 import { createRouter, createWebHistory } from 'vue-router'
 import { adminApi } from '@/features/admin-auth/api'
 import { adminErrorMessage, adminSessionEnded, useAdminAuthStore } from '@/features/admin-auth/store'
+import { userLoginRoute } from '@/features/user-auth/navigation'
+import { useUserAuthStore } from '@/features/user-auth/store'
 
-/**
- * 前端路由与鉴权守卫。
- *
- * - 全站页面采用动态懒加载，避免首屏打包后台或冷门页面代码。
- * - `/admin/**`：管理端路由，使用后台会话鉴权；未登录会跳转到 `/admin/login`（支持 redirect 深链）。
- * - 其它路由：用户端路由，使用 `token` 鉴权；标记为 `meta.public` 的路由允许匿名访问。
- * - 内置 JWT 过期判断：若 token 过期会清理 localStorage 并触发重新登录。
- */
-const routes = [
-  { path: '/', component: () => import('./pages/Home.vue') },
-  { path: '/login', component: () => import('./pages/Login.vue'), meta: { public: true } },
-  { path: '/register', component: () => import('./pages/Register.vue'), meta: { public: true } },
-  { path: '/activities', component: () => import('./pages/Activities.vue') },
-  { path: '/activity/:id', component: () => import('./pages/ActivityDetail.vue') },
-  { path: '/activity/:id/live', component: () => import('./pages/ActivityLive.vue') },
-  { path: '/articles', component: () => import('./pages/Articles.vue') },
-  { path: '/article/:id', component: () => import('./pages/ArticleDetail.vue') },
-  { path: '/profile', component: () => import('./pages/Profile.vue') },
-  { path: '/orders', component: () => import('./pages/Orders.vue') },
-  { path: '/checkin', redirect: '/points' },
-  { path: '/points', component: () => import('./pages/Points.vue') },
-  { path: '/statistics', component: () => import('./pages/Statistics.vue') },
-  { path: '/exhibitors', component: () => import('./pages/Exhibitors.vue') },
-  { path: '/achievements', component: () => import('./pages/Achievements.vue') },
-  { path: '/materials', component: () => import('./pages/Materials.vue') },
-  { path: '/media', component: () => import('./pages/Media.vue') },
-  { path: '/payment', component: () => import('./pages/Payment.vue'), meta: { public: true } },
-  { path: '/submissions', component: () => import('./pages/UserSubmissions.vue') },
-  { path: '/submit', component: () => import('./pages/UGCSubmit.vue') },
+/** 门户公开页直接渲染，只有依赖个人身份的页面需要先确认会话。 */
+const routes: RouteRecordRaw[] = [
+  {
+    path: '/',
+    component: () => import('@/layouts/PortalLayout.vue'),
+    meta: { portal: true },
+    children: [
+      { path: '/', component: () => import('./pages/Home.vue') },
+      { path: '/login', component: () => import('@/features/user-auth/UserLogin.vue'), meta: { authEntry: true } },
+      { path: '/register', component: () => import('@/features/user-auth/UserRegister.vue'), meta: { authEntry: true } },
+      { path: '/activities', component: () => import('./pages/Activities.vue') },
+      { path: '/activity/:id', component: () => import('./pages/ActivityDetail.vue') },
+      { path: '/activity/:id/live', component: () => import('./pages/ActivityLive.vue') },
+      { path: '/articles', component: () => import('./pages/Articles.vue') },
+      { path: '/article/:id', component: () => import('./pages/ArticleDetail.vue') },
+      { path: '/profile', component: () => import('./pages/Profile.vue'), meta: { requiresAuth: true } },
+      { path: '/orders', component: () => import('./pages/Orders.vue'), meta: { requiresAuth: true } },
+      { path: '/checkin', redirect: '/points' },
+      { path: '/points', component: () => import('./pages/Points.vue'), meta: { requiresAuth: true } },
+      { path: '/statistics', component: () => import('./pages/Statistics.vue') },
+      { path: '/exhibitors', component: () => import('./pages/Exhibitors.vue') },
+      { path: '/achievements', component: () => import('./pages/Achievements.vue') },
+      { path: '/materials', component: () => import('./pages/Materials.vue') },
+      { path: '/media', component: () => import('./pages/Media.vue') },
+      { path: '/payment', component: () => import('./pages/Payment.vue') },
+      { path: '/submissions', component: () => import('./pages/UserSubmissions.vue'), meta: { requiresAuth: true } },
+      { path: '/submit', component: () => import('./pages/UGCSubmit.vue'), meta: { requiresAuth: true } },
+      { path: '/:pathMatch(.*)*', name: 'NotFound', component: () => import('./pages/NotFound.vue') },
+    ],
+  },
   { path: '/admin/login', component: () => import('@/features/admin-auth/AdminLogin.vue') },
   { path: '/admin/recover', component: () => import('@/features/admin-auth/AdminRecovery.vue') },
   {
@@ -47,7 +51,6 @@ const routes = [
       { path: 'logs', component: () => import('./pages/admin/AdminLogs.vue') },
     ],
   },
-  { path: '/:pathMatch(.*)*', name: 'NotFound', component: () => import('./pages/NotFound.vue'), meta: { public: true } },
 ]
 
 const router = createRouter({
@@ -63,38 +66,6 @@ const router = createRouter({
     return { top: 0, left: 0 }
   }
 })
-
-type JwtPayload = {
-  /** JWT 过期时间（秒级时间戳）。 */
-  exp?: number
-}
-
-function getJwtExpiryMs(token: string): number | null {
-  try {
-    const payloadPart = token.split('.')[1]
-    if (!payloadPart) return null
-    const base64 = payloadPart.replace(/-/g, '+').replace(/_/g, '/')
-    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=')
-    const payload = JSON.parse(atob(padded)) as JwtPayload
-    if (typeof payload.exp !== 'number') return null
-    return payload.exp * 1000
-  } catch {
-    return null
-  }
-}
-
-function isJwtExpired(token: string): boolean {
-  const expMs = getJwtExpiryMs(token)
-  if (!expMs) return true
-  return Date.now() >= expMs
-}
-
-function clearUserAuth() {
-  localStorage.removeItem('token')
-  localStorage.removeItem('userId')
-  localStorage.removeItem('username')
-  localStorage.removeItem('userAvatar')
-}
 
 /** 保留后台深链接，供登录成功后返回。 */
 function adminLoginRoute(redirect: string) {
@@ -129,20 +100,23 @@ router.beforeEach(async (to) => {
     }
   }
 
-  const isPublic = to.matched.some((record) => record.meta.public)
-  const token = localStorage.getItem('token')
-  const tokenExpired = token ? isJwtExpired(token) : false
-  if (token && tokenExpired) {
-    clearUserAuth()
+  if (to.meta.authEntry) return
+  const auth = useUserAuthStore()
+  if (!to.meta.requiresAuth) {
+    if (!auth.initialized && !auth.changingSession) void auth.refresh().catch(() => {})
+    return
   }
-  const action = Array.isArray(to.query.action) ? to.query.action[0] : (to.query.action as string | undefined)
-  const requiresActionAuth = to.path.startsWith('/activity') && action === 'register'
-  if ((!isPublic || requiresActionAuth) && (!token || tokenExpired)) {
-    return {
-      path: '/login',
-      query: { redirect: to.fullPath }
+
+  if (!auth.initialized) {
+    try {
+      await auth.refresh()
+    } catch {
+      // 保留首屏地址，由门户布局显示错误，个人页面先不挂载。
+      return
     }
   }
+  if (!auth.isLoggedIn) return userLoginRoute(to.fullPath)
+
 })
 
 router.onError((error) => {

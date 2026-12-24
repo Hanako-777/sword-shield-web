@@ -2,11 +2,14 @@
   <div class="auth-page">
     <div class="auth-card">
       <div class="auth-header">
-        <h1 class="auth-title">注册账号</h1>
-        <p class="auth-subtitle">创建西湖论剑账号以报名活动、下载大会资料并参与互动。</p>
+        <div class="auth-top-row">
+          <h1 class="auth-title">登录西湖论剑</h1>
+          <router-link class="auth-switch" to="/admin/login">管理后台 →</router-link>
+        </div>
+        <p class="auth-subtitle">用于报名活动、下载资料和查看个人信息。</p>
       </div>
-      <el-form :model="form" @submit.prevent="register" class="auth-form">
-        <el-form-item>
+      <el-form :model="form" @submit.prevent="login" class="auth-form">
+        <el-form-item :error="fieldErrors.username">
           <el-input
             v-model="form.username"
             placeholder="请输入用户名"
@@ -17,7 +20,7 @@
             </template>
           </el-input>
         </el-form-item>
-        <el-form-item>
+        <el-form-item :error="fieldErrors.password">
           <el-input
             v-model="form.password"
             type="password"
@@ -31,33 +34,20 @@
           </el-input>
         </el-form-item>
         <el-form-item>
-          <el-input
-            v-model="form.confirmPassword"
-            type="password"
-            placeholder="请再次输入密码"
-            size="large"
-            show-password
-          >
-            <template #prefix>
-              <Icon name="lock" :size="16" />
-            </template>
-          </el-input>
-        </el-form-item>
-        <el-form-item>
           <el-button
             type="primary"
-            @click="register"
+            native-type="submit"
             :loading="loading"
             size="large"
             class="auth-button"
           >
-            注册
+            登录
           </el-button>
         </el-form-item>
         <div class="auth-footer">
-          <span>已经有账号？</span>
-          <el-button link @click="$router.push('/login')" type="primary">
-            去登录
+          <span>还没有账号？</span>
+          <el-button link @click="router.push({ path: '/register', query: { redirect: route.query.redirect } })" type="primary">
+            去注册
           </el-button>
         </div>
       </el-form>
@@ -66,52 +56,42 @@
 </template>
 
 <script setup lang="ts">
-/**
- * 用户注册页。
- *
- * - 提交用户名/密码/确认密码完成注册，成功后直接登录。
- *
- * 依赖接口：
- * - POST `/user/auth/register`
- */
 import { reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import api, { saveLogin } from '../api'
-import type { components } from '../generated/openapi'
+import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import Icon from '@/components/ui/Icon.vue'
+import { ApiError } from '@/http'
+import { userAuthErrorMessage, userRedirect } from './navigation'
+import { useUserAuthStore } from './store'
 
 const router = useRouter()
-const form = reactive({ username: '', password: '', confirmPassword: '' })
+const route = useRoute()
+const auth = useUserAuthStore()
+const fieldErrors = ref<Record<string, string>>({})
+const form = reactive({ username: '', password: '' })
 const loading = ref(false)
 
-async function register() {
-  if (!form.username || !form.password || !form.confirmPassword) {
-    ElMessage.warning('请填写所有字段')
+async function login() {
+  if (loading.value || auth.changingSession) return
+  if (!form.username || !form.password) {
+    ElMessage.warning('请输入用户名和密码')
     return
   }
   
-  if (form.password !== form.confirmPassword) {
-    ElMessage.warning('两次密码输入不一致')
-    return
-  }
-  
+  fieldErrors.value = {}
   loading.value = true
   try {
-    const request: components['schemas']['RegisterRequest'] = {
-      username: form.username,
-      password: form.password,
-    }
-    const { data } = await api.post<components['schemas']['LoginResponse']>('/user/auth/register', request)
-    saveLogin(data)
-    ElMessage.success('注册成功')
-    router.push('/')
+    await auth.login({ ...form })
+    ElMessage.success('登录成功')
+    void router.replace(userRedirect(router, route.query.redirect))
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '请求失败，请稍后重试')
+    if (error instanceof ApiError) fieldErrors.value = error.errors ?? {}
+    if (!Object.keys(fieldErrors.value).length) ElMessage.error(userAuthErrorMessage(error, '请求失败，请稍后重试'))
   } finally {
     loading.value = false
   }
 }
+
 </script>
 
 <style scoped>
@@ -136,6 +116,25 @@ async function register() {
 
 .auth-header {
   margin-bottom: 24px;
+}
+
+.auth-top-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.auth-switch {
+  font-size: 13px;
+  color: #506273;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.auth-switch:hover {
+  color: #0b2545;
+  text-decoration: underline;
 }
 
 .auth-title {

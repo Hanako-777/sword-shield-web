@@ -1,5 +1,5 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import api from '../../api'
+import { publicApi as api } from '@/http'
 
 interface Activity {
   id: number

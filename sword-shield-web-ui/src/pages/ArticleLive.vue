@@ -120,7 +120,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import api from '../api'
+import { publicApi as api } from '@/http'
 
 // 页面模式：pre=未开始（调试用），live=直播，replay=回放
 type Mode = 'pre' | 'live' | 'replay'

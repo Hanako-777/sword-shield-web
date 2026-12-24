@@ -60,11 +60,16 @@
 <script setup lang="ts">
 import { ref, nextTick, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import api from '../api'
+import api from '@/api'
+import { useUserAuthStore } from '@/features/user-auth/store'
+import { useRequireUser, userAuthErrorMessage } from '@/features/user-auth/navigation'
+import { publicApi } from '@/http'
 import Icon from './ui/Icon.vue'
 
 interface Msg { role: 'user' | 'assistant'; content: string }
 
+const requireUser = useRequireUser()
+const auth = useUserAuthStore()
 const open = ref(false)
 const loading = ref(false)
 const input = ref('')
@@ -92,7 +97,7 @@ async function toggle() {
 
 async function loadStatus() {
   try {
-    const { data } = await api.get('/ai/status')
+    const { data } = await publicApi.get('/ai/status')
     modeLabel.value = data.mode === 'llm'
       ? `在线问答 · ${data.model}`
       : '会务知识库'
@@ -104,6 +109,8 @@ async function loadStatus() {
 async function send(text?: string) {
   const content = (text ?? input.value).trim()
   if (!content || loading.value) return
+  if (!await requireUser() || loading.value) return
+  const version = auth.sessionVersion
   messages.value.push({ role: 'user', content })
   input.value = ''
   loading.value = true
@@ -111,15 +118,16 @@ async function send(text?: string) {
   scrollBottom()
 
   try {
+    if (version !== auth.sessionVersion || auth.changingSession) return
     const { data } = await api.post('/ai/chat', { message: content, sessionId })
+    if (version !== auth.sessionVersion) return
     messages.value.push({ role: 'assistant', content: data.answer })
     if (Array.isArray(data.suggestions) && data.suggestions.length) {
       suggestions.value = data.suggestions
     }
     modeLabel.value = data.mode === 'llm' ? '在线问答' : '会务知识库'
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '咨询服务暂时不可用')
-    messages.value.push({ role: 'assistant', content: '网络连接异常，请稍后再试。' })
+    messages.value.push({ role: 'assistant', content: userAuthErrorMessage(error, '咨询服务暂时不可用') })
   } finally {
     loading.value = false
     await nextTick()

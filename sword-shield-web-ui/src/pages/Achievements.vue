@@ -30,7 +30,7 @@
  * 数据字段主要对应后端 `AchievementDto`：`id/title/description/fileUrl`。
  */
 import { ref, onMounted } from 'vue'
-import api from '../api'
+import { publicApi as api } from '@/http'
 import { ElMessage } from 'element-plus'
 
 const list = ref<any[]>([])

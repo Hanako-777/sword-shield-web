@@ -44,7 +44,7 @@
  * 数据字段主要对应后端 `ExhibitorDto`：`id/name/logoUrl/introduction/website/brand/videoUrl`。
  */
 import { ref, onMounted } from 'vue'
-import api from '../api'
+import { publicApi as api } from '@/http'
 import Icon from '../components/ui/Icon.vue'
 import { ElMessage } from 'element-plus'
 
